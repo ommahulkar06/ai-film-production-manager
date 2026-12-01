@@ -1,7 +1,8 @@
+import json
 import os
-from typing import List, Union, Any
+from typing import Annotated, List, Union, Any
 from pydantic import AnyHttpUrl, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict, NoDecode
 
 
 class Settings(BaseSettings):
@@ -9,7 +10,8 @@ class Settings(BaseSettings):
         env_file=(".env", "backend/.env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
-        extra="ignore"
+        extra="ignore",
+        enable_decoding=False,
     )
 
     PROJECT_NAME: str = "AI-Based Film Production Manager"
@@ -26,7 +28,9 @@ class Settings(BaseSettings):
     LANGGRAPH_CHECKPOINT_DB: str = ""
 
     # CORS
-    CORS_ORIGINS: List[str] = [
+    # NoDecode: let pydantic handle env strings (JSON array or comma-separated)
+    # via the before-validator below instead of pydantic-settings strict JSON parsing.
+    CORS_ORIGINS: Annotated[List[str], NoDecode()] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:8000",
@@ -66,7 +70,7 @@ class Settings(BaseSettings):
     TRANSLATION_API_KEY: str = ""
 
     # Supported Languages
-    SUPPORTED_LANGUAGES: List[str] = ["en", "hi", "mr"]
+    SUPPORTED_LANGUAGES: Annotated[List[str], NoDecode()] = ["en", "hi", "mr"]
     DEFAULT_CURRENCY: str = "INR"
     DEFAULT_CURRENCY_SYMBOL: str = "₹"
 
@@ -79,6 +83,30 @@ class Settings(BaseSettings):
             self.LLM_API_KEY = self.GEMINI_API_KEY
         elif self.LLM_API_KEY and not self.GEMINI_API_KEY:
             self.GEMINI_API_KEY = self.LLM_API_KEY
+
+    @field_validator("CORS_ORIGINS", "SUPPORTED_LANGUAGES", mode="before")
+    @classmethod
+    def _parse_string_list(cls, value: Any) -> Any:
+        """Accept JSON arrays (e.g. [\\\"https://app.example.com\\\"]) or simple
+        comma-separated strings (e.g. https://app.example.com,https://other.example.com).
+        Whitespace/newlines around values are tolerated."""
+        if value is None:
+            return None
+        if isinstance(value, str):
+            text = value.strip()
+            if not text:
+                return []
+            if text.startswith("["):
+                try:
+                    parsed = json.loads(text)
+                except (ValueError, TypeError):
+                    parsed = None
+                if isinstance(parsed, list):
+                    return [str(item).strip() for item in parsed if str(item).strip()]
+            return [item.strip() for item in text.split(",") if item.strip()]
+        if isinstance(value, (list, tuple)):
+            return [str(item).strip() for item in value if str(item).strip()]
+        return value
 
 
 settings = Settings()
