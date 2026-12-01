@@ -1,0 +1,72 @@
+import os
+from pathlib import Path
+
+import pytest
+from starlette.testclient import TestClient
+
+from app.main import app
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+def test_production_pack_is_orchestrated_by_langgraph(client):
+    created = client.post(
+        "/api/projects",
+        json={
+            "title": "Graph Verification Film",
+            "genre": "Drama",
+            "primary_language": "en",
+            "additional_languages": ["hi", "mr"],
+            "target_duration": 10,
+        },
+    )
+    assert created.status_code == 201
+    pid = created.json()["id"]
+
+    script = client.post(
+        f"/api/projects/{pid}/scripts",
+        json={
+            "content": (
+                "SCENE 1: INT. STUDIO - NIGHT\n"
+                "Rain taps the glass. RAVI opens a sealed letter.\n"
+                "SCENE 2: EXT. STREET - NIGHT\n"
+                "A stranger waits under a streetlamp.\n"
+            ),
+            "source_type": "text",
+        },
+    )
+    assert script.status_code == 201
+
+    triggered = client.post(f"/api/projects/{pid}/production-pack")
+    assert triggered.status_code == 200
+    job = triggered.json()
+    job_id = job["job_id"]
+
+    status = client.get(f"/api/jobs/{job_id}")
+    assert status.status_code == 200
+    payload = status.json()
+    assert payload["status"] == "completed", payload.get("error_message")
+    assert payload["current_step"] == 10
+    assert payload["progress_percentage"] == 100
+    assert payload["result_payload"], "result_payload was never persisted"
+
+    result = payload["result_payload"]
+    assert result["project_id"] == pid
+    assert result["scenes_count"] > 0
+    assert result["shots_count"] > 0
+    assert result["total_budget"] > 0
+    assert result["shooting_days"] > 0
+    assert "hi" in result["translations"] and "mr" in result["translations"]
+    assert result["ai"], "AI provenance metadata is missing"
+
+    # Readiness is computed from real artifacts, never hardcoded.
+    dashboard = client.get(f"/api/projects/{pid}/dashboard")
+    assert dashboard.status_code == 200
+    assert dashboard.json()["production_readiness"] == result["production_readiness"]
+
+    # The workflow state is checkpointed to disk by AsyncSqliteSaver.
+    assert Path(os.environ["LANGGRAPH_CHECKPOINT_DB"]).exists()
