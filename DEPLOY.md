@@ -106,7 +106,7 @@ It should return `"status": "healthy"`, the configured provider/model, and
 5. Add the environment variable:
 
 ```text
-NEXT_PUBLIC_API_URL=https://YOUR-RENDER-SERVICE.onrender.com/api
+NEXT_PUBLIC_API_URL=https://ai-film-production-manager.onrender.com/api
 ```
 
 6. Click **Deploy**.
