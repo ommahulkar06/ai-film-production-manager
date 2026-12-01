@@ -56,14 +56,30 @@ Wave 5 — Verification & Documentation (complete)
   `LANGGRAPH_CHECKPOINT_DB`. `LANGGRAPH_CHECKPOINT_DB` is now a real settings field so it
   can be set from `.env`.
 
+## Deployment Status (live as of 2026-12-02)
+- Backend deployed on Render (free tier) at
+  `https://ai-film-production-manager.onrender.com`; `GET /api/health` returns
+  HTTP 200 with `{"status":"healthy", ...}`, `demo_mode:false`,
+  `llm_configured:true`, `assistant_enabled:true`.
+- Backend startup crash fixed: pydantic-settings strict JSON decoding rejected the
+  stored `CORS_ORIGINS` value. Settings now use lenient parsing (JSON array or
+  comma-separated string) and accept env-provided lists without strict JSON decode.
+- Backend env on Render (free tier): `CORS_ORIGINS=["https://frontend-plum-eta-74.vercel.app"]`,
+  `DEMO_MODE=false`, `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-2.5-flash`,
+  `DATABASE_URL=sqlite+aiosqlite:///./film_production.db`,
+  `LANGGRAPH_CHECKPOINT_DB=./film_production.checkpoints.db`,
+  `STORAGE_PATH=./storage`.
+- Frontend deployed on Vercel at `https://frontend-plum-eta-74.vercel.app`; `/assistant`
+  is live and served as a static route; latest production build inlines
+  `NEXT_PUBLIC_API_URL=https://ai-film-production-manager.onrender.com/api`.
+- Deployed smoke checks passed: backend `/api/health`, `/api/assistant/conversations`,
+  `/api/projects` all return HTTP 200.
+
 ## Deployment Prep
 - Added `render.yaml` (FastAPI free web service, health check, production env
   defaults) and `DEPLOY.md` (Vercel + Render runbook).
 - Added `frontend/.env.production.example` and a README deployment section.
 - User selected Render Free (ephemeral data) and browser-guided setup.
-- Deployment is not live yet: it requires connecting the GitHub repo to the user's
-  Render and Vercel accounts and setting `GEMINI_API_KEY`, `CORS_ORIGINS`, and
-  `NEXT_PUBLIC_API_URL` in those dashboards.
 
 ## Verification Evidence
 - Backend: `25 passed, 1 skipped` (live Gemini opt-in skipped) with a temp SQLite DB and
@@ -89,3 +105,4 @@ Wave 5 — Verification & Documentation (complete)
    generated artifacts.
 2. Rotate the previously exposed Gemini key out-of-band if it has not been rotated.
 3. Decide whether to run the recommended Next.js security upgrade in a worktree.
+4. Optional: move to Render paid tier with persistent disk for production data.
