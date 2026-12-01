@@ -52,6 +52,23 @@ If the backend is not on `http://localhost:8000/api`, set
 
 ---
 
+## Deployment
+
+FilmGPT deploys as two services:
+
+- **Vercel** for the Next.js frontend (`frontend/`)
+- **Render** for the FastAPI backend (`backend/`)
+
+The repository includes `render.yaml` for the backend, `frontend/vercel.json`,
+and a complete step-by-step guide in [`DEPLOY.md`](./DEPLOY.md).
+
+The backend uses SQLite and LangGraph SQLite checkpoints, so it needs a
+persistent disk (`/var/data` in the Render Blueprint). Never commit real
+secrets; set `GEMINI_API_KEY` and `CORS_ORIGINS` in the Render dashboard, and
+`NEXT_PUBLIC_API_URL` in Vercel.
+
+---
+
 ## Configuration
 
 All backend configuration lives in `backend/app/core/config.py` and is read from
@@ -225,5 +242,8 @@ ai-film-production-manager/
 │       ├── lib/api.ts         API + SSE client
 │       └── types/             shared TypeScript types
 ├── .gsd/                      spec, plan, audit, state
+├── render.yaml                Render Blueprint for the backend
+├── DEPLOY.md                  Vercel + Render deployment runbook
+├── frontend/vercel.json       Vercel build configuration
 └── README.md
 ```

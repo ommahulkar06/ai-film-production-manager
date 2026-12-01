@@ -56,6 +56,14 @@ Wave 5 — Verification & Documentation (complete)
   `LANGGRAPH_CHECKPOINT_DB`. `LANGGRAPH_CHECKPOINT_DB` is now a real settings field so it
   can be set from `.env`.
 
+## Deployment Prep
+- Added `render.yaml` (FastAPI web service, persistent `/var/data` disk, health check,
+  production env defaults) and `DEPLOY.md` (Vercel + Render runbook).
+- Added `frontend/.env.production.example` and a README deployment section.
+- Deployment is not live yet: it requires connecting the GitHub repo to the user's
+  Render and Vercel accounts and setting `GEMINI_API_KEY`, `CORS_ORIGINS`, and
+  `NEXT_PUBLIC_API_URL` in those dashboards.
+
 ## Verification Evidence
 - Backend: `25 passed, 1 skipped` (live Gemini opt-in skipped) with a temp SQLite DB and
   demo mode.

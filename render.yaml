@@ -1,0 +1,40 @@
+# Render Blueprint for the FilmGPT FastAPI backend.
+#
+# The frontend is deployed separately on Vercel. Persistent storage is required
+# because the app uses SQLite for application data and LangGraph checkpoints.
+# Render persistent disks are available on paid instance types.
+services:
+  - type: web
+    name: filmgpt-api
+    runtime: python
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEMO_MODE
+        value: "false"
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:////var/data/film_production.db
+      - key: LANGGRAPH_CHECKPOINT_DB
+        value: /var/data/film_production.checkpoints.db
+      - key: STORAGE_PATH
+        value: /var/data/storage
+      - key: CORS_ORIGINS
+        sync: false
+      - key: UPLOAD_MAX_BYTES
+        value: "26214400"
+    disk:
+      name: filmgpt-data
+      mountPath: /var/data
+      sizeGB: 1
