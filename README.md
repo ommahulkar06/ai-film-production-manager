@@ -62,10 +62,11 @@ FilmGPT deploys as two services:
 The repository includes `render.yaml` for the backend, `frontend/vercel.json`,
 and a complete step-by-step guide in [`DEPLOY.md`](./DEPLOY.md).
 
-The backend uses SQLite and LangGraph SQLite checkpoints, so it needs a
-persistent disk (`/var/data` in the Render Blueprint). Never commit real
-secrets; set `GEMINI_API_KEY` and `CORS_ORIGINS` in the Render dashboard, and
-`NEXT_PUBLIC_API_URL` in Vercel.
+The included blueprint uses Render's **free** tier, so SQLite data and uploaded
+files reset when the service restarts or redeploys. For persistent data, upgrade
+to a paid Render instance with the disk configuration documented in `DEPLOY.md`.
+Never commit real secrets; set `GEMINI_API_KEY` and `CORS_ORIGINS` in the Render
+dashboard, and `NEXT_PUBLIC_API_URL` in Vercel.
 
 ---
 

@@ -57,9 +57,10 @@ Wave 5 — Verification & Documentation (complete)
   can be set from `.env`.
 
 ## Deployment Prep
-- Added `render.yaml` (FastAPI web service, persistent `/var/data` disk, health check,
-  production env defaults) and `DEPLOY.md` (Vercel + Render runbook).
+- Added `render.yaml` (FastAPI free web service, health check, production env
+  defaults) and `DEPLOY.md` (Vercel + Render runbook).
 - Added `frontend/.env.production.example` and a README deployment section.
+- User selected Render Free (ephemeral data) and browser-guided setup.
 - Deployment is not live yet: it requires connecting the GitHub repo to the user's
   Render and Vercel accounts and setting `GEMINI_API_KEY`, `CORS_ORIGINS`, and
   `NEXT_PUBLIC_API_URL` in those dashboards.
