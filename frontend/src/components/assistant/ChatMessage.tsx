@@ -143,8 +143,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
               <span>Costly action requires confirmation</span>
             </div>
             <p className="text-[11.5px] leading-relaxed text-amber-100/80">
-              The full production pack runs all 10 LangGraph steps and can consume significant AI quota.
-              Confirm below to enqueue the job.
+              The Final Production Pack validates and assembles your saved screenplay, breakdown,
+              and budget through a three-step LangGraph workflow. Confirm below to enqueue the job.
             </p>
             <label className="flex items-start space-x-2 text-[11.5px] text-amber-100/90">
               <input
@@ -153,7 +153,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
                 onChange={(event) => setAcknowledged(event.target.checked)}
                 className="mt-0.5 h-3.5 w-3.5 rounded border-amber-700 bg-slate-900 accent-amber-500"
               />
-              <span>I understand this will use AI quota and run the full pipeline.</span>
+              <span>I understand this will enqueue the production pack job.</span>
             </label>
             <button
               type="button"

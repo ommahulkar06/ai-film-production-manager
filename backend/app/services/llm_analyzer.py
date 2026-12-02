@@ -10,6 +10,14 @@ from app.services.script_preprocessor import ScriptPreprocessor
 logger = logging.getLogger(__name__)
 
 
+class BreakdownError(Exception):
+    """Raised when a structured breakdown cannot be produced safely."""
+
+    def __init__(self, message: str, status_code: int = 502) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
 class LLMAnalyzer:
     def __init__(self):
         self.llm = get_llm_provider()
@@ -94,6 +102,11 @@ Generate JSON with the following exact keys:
   "special_requirements": ["Special needs like rain machines, stunt doubles, etc."]
 }}"""
 
+        # Demo mode is explicit and deterministic: derive the breakdown from the
+        # submitted script itself so no unrelated sample project data leaks in.
+        if self.llm.provider_name == "demo":
+            return self._build_deterministic_fallback(preprocessed, project_title)
+
         try:
             raw_data = await self.llm.generate_structured(
                 prompt,
@@ -103,23 +116,27 @@ Generate JSON with the following exact keys:
             )
         except LLMError as err:
             logger.error("Structured analysis call failed (%s): %s", err.category, err)
-            return self._build_deterministic_fallback(preprocessed, project_title)
+            raise BreakdownError(
+                f"Screen breakdown failed ({err.category}). No scenes were invented."
+            ) from err
 
         # Step 1: Validate against Pydantic schema
         try:
-            validated = StructuredScriptAnalysis.model_validate(raw_data)
-            return validated
+            return StructuredScriptAnalysis.model_validate(raw_data)
         except ValidationError as err:
-            logger.warning(f"Initial schema validation failed: {err}. Attempting schema repair.")
+            logger.warning("Initial schema validation failed: %s. Attempting repair.", err)
 
-        # Step 2: Repair attempt via re-prompting or programmatic normalization
+        # Step 2: Programmatic normalization, then validate again. Live failures are
+        # surfaced to the caller instead of being replaced with fabricated scenes.
         repaired = self._repair_payload(raw_data, preprocessed, project_title)
         try:
             return StructuredScriptAnalysis.model_validate(repaired)
         except ValidationError as second_err:
-            logger.error(f"Schema repair failed: {second_err}. Returning fallback structured analysis.")
-            # Fallback to guaranteed valid schema structure built from preprocessed data
-            return self._build_deterministic_fallback(preprocessed, project_title)
+            logger.error("Schema repair failed: %s", second_err)
+            raise BreakdownError(
+                "The model returned a breakdown that did not match the required schema. "
+                "No scenes were saved."
+            ) from second_err
 
     def _repair_payload(self, data: Any, preprocessed: Dict[str, Any], project_title: str) -> Dict[str, Any]:
         if not isinstance(data, dict):

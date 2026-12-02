@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pydantic import BaseModel
 
-from app.schemas import ShotListResponse
+from app.schemas import BudgetSuggestionList
 from app.services.ai.base import LLMUsage
 from app.services.ai.errors import (
     LLMAuthenticationError,
@@ -128,31 +128,24 @@ def test_rate_limit_is_never_retried(monkeypatch):
 
 def test_structured_output_is_validated():
     provider = _provider()
-    shot = {
-        "shot_number": 1,
-        "shot_type": "Close-Up",
-        "framing": "Close-Up",
-        "camera_angle": "Eye Level",
-        "camera_movement": "Static",
-        "lens": "85mm",
-        "composition": "Centered",
-        "lighting": "Soft key",
-        "depth_of_field": "Shallow",
-        "subject": "Ravi",
-        "purpose": "Reveal emotion",
-        "reason": "An 85mm close-up isolates the performance.",
+    suggestion = {
+        "title": "Bundle camera rentals",
+        "detail": "Negotiate a package rate for the full shooting block.",
+        "estimated_savings": "₹15,000",
     }
-    parsed = ShotListResponse.model_validate({"shots": [shot]})
+    parsed = BudgetSuggestionList.model_validate({"suggestions": [suggestion]})
     fake = _FakeModel(structured_result={"parsed": parsed, "parsing_error": None, "raw": None})
 
     with patch("app.services.ai.gemini_provider.ChatGoogleGenerativeAI", return_value=fake):
         data = asyncio.run(
             provider.generate_structured(
-                "Plan shots", schema_name="ShotListResponse", schema=ShotListResponse
+                "Review the budget",
+                schema_name="BudgetSuggestionList",
+                schema=BudgetSuggestionList,
             )
         )
 
-    assert data["shots"][0]["shot_type"] == "Close-Up"
+    assert data["suggestions"][0]["title"] == "Bundle camera rentals"
 
 
 def test_structured_validation_failure_is_reported():
@@ -162,7 +155,9 @@ def test_structured_validation_failure_is_reported():
     )
     with patch("app.services.ai.gemini_provider.ChatGoogleGenerativeAI", return_value=fake):
         with pytest.raises(LLMResponseError):
-            asyncio.run(provider.generate_structured("Plan shots", schema=ShotListResponse))
+            asyncio.run(
+                provider.generate_structured("Review the budget", schema=BudgetSuggestionList)
+            )
 
 
 def test_streaming_yields_chunks_and_final_usage():

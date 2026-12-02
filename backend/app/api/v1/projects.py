@@ -1,18 +1,13 @@
-from typing import List, Dict, Any, Optional
+from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, desc
 
 from app.db.session import get_db
-from app.models import (
-    Project, Script, Scene, Character, Location, Budget,
-    Schedule, ContinuityIssue, GenerationJob
-)
+from app.models import Project, Script, Scene, Character, Location, Budget
 from app.schemas import (
     ProjectCreate, ProjectUpdate, ProjectResponse, DashboardSummaryResponse
 )
-from app.core.config import settings
-from app.services.ai.factory import get_llm_provider
 
 router = APIRouter()
 
@@ -94,43 +89,30 @@ async def get_project_dashboard(project_id: str, db: AsyncSession = Depends(get_
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    # Counts
+    # Counts — always read from the database, never from constants.
     scene_cnt = (await db.execute(select(func.count(Scene.id)).where(Scene.project_id == project_id))).scalar() or 0
     char_cnt = (await db.execute(select(func.count(Character.id)).where(Character.project_id == project_id))).scalar() or 0
     loc_cnt = (await db.execute(select(func.count(Location.id)).where(Location.project_id == project_id))).scalar() or 0
-    warn_cnt = (await db.execute(select(func.count(ContinuityIssue.id)).where(ContinuityIssue.project_id == project_id))).scalar() or 0
+    script_cnt = (await db.execute(select(func.count(Script.id)).where(Script.project_id == project_id))).scalar() or 0
 
     # Budget
     b_res = await db.execute(select(Budget).where(Budget.project_id == project_id).order_by(desc(Budget.created_at)))
     budget_obj = b_res.scalars().first()
     est_budget = budget_obj.total_budget if budget_obj else 0.0
 
-    # Shooting days
-    s_res = await db.execute(select(Schedule).where(Schedule.project_id == project_id).order_by(desc(Schedule.created_at)))
-    sched_obj = s_res.scalars().first()
-    shooting_days = sched_obj.total_shooting_days if sched_obj else max(1, round(scene_cnt / 3))
-
-    llm = get_llm_provider()
-
     return DashboardSummaryResponse(
         project_id=project.id,
         title=project.title,
         genre=project.genre,
+        status=project.status,
         scene_count=scene_cnt,
         character_count=char_cnt,
         location_count=loc_cnt,
-        shooting_days=shooting_days,
         estimated_budget=est_budget,
-        currency_symbol="₹",
+        currency_symbol=budget_obj.currency_symbol if budget_obj else "₹",
         production_readiness=project.production_readiness,
-        ai_quality_score=project.ai_quality_score,
-        continuity_warning_count=warn_cnt,
-        recent_generations=[
-            {"step": "Screenplay Enhancement", "status": "Ready", "updated": "Just now"},
-            {"step": "Camera & Shot Breakdown", "status": "Ready", "updated": "Just now"},
-            {"step": "Deterministic Budget Plan", "status": "Ready", "updated": "Just now"},
-            {"step": "Multilingual Scripts", "status": "Ready", "updated": "Just now"}
-        ],
-        model_used=llm.model_name,
-        is_demo_mode=settings.DEMO_MODE
+        script_present=script_cnt > 0,
+        scenes_present=scene_cnt > 0,
+        budget_present=budget_obj is not None,
+        updated_at=project.updated_at,
     )

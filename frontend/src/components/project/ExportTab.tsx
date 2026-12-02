@@ -1,101 +1,276 @@
 "use client";
 
-import React from "react";
-import { Download, FileText, PackageCheck, CheckCircle2, FileDown, Archive } from "lucide-react";
-import { Project, Budget, Schedule } from "@/types";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clapperboard,
+  Download,
+  FileJson,
+  FileText,
+  Loader2,
+  PackageCheck,
+  Play,
+  RefreshCw,
+  ShieldCheck
+} from "lucide-react";
+import { GenerationJob, PackReadiness } from "@/types";
 import { api } from "@/lib/api";
 
 interface ExportTabProps {
-  project: Project;
-  budget: Budget | null;
-  schedule: Schedule | null;
-  sceneCount: number;
+  projectId: string;
+  readiness: PackReadiness | null;
+  onRefresh: () => Promise<void> | void;
 }
 
+const POLL_INTERVAL_MS = 1500;
+const MAX_POLLS = 80;
+
 export const ExportTab: React.FC<ExportTabProps> = ({
-  project,
-  budget,
-  schedule,
-  sceneCount,
+  projectId,
+  readiness,
+  onRefresh
 }) => {
-  const assetsIncluded = [
-    "Professionally Enhanced Master Screenplay",
-    "Multilingual Screenplay (Hindi & Marathi)",
-    "Complete Scene Breakdown & Sluglines",
-    "Camera & Shot List with Cinematography Rationale",
-    "Character Profiles & Speaking Cues",
-    "Cast & Crew Staffing Requirements",
-    "Location Breakdowns & Relocation Minimization",
-    "Hero Props & Wardrobe Requirements",
-    "Technical Equipment Rental Inventory",
-    "Location-Clustered Shooting Schedule",
-    "Deterministic Budget Report (INR ₹)",
-    "Cinematic Storyboard Director Keyframes",
-    "Cross-Scene Continuity Audit",
-    "Cost & Schedule Optimization Recommendations",
-    "AI Quality & Empirical Benchmark Evaluation Report"
-  ];
+  const [job, setJob] = useState<GenerationJob | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const pollJob = async (jobId: string) => {
+    for (let attempt = 0; attempt < MAX_POLLS; attempt += 1) {
+      const current = await api.getJobStatus(jobId);
+      if (!mountedRef.current) return;
+      setJob(current);
+      if (current.status === "completed" || current.status === "failed") {
+        if (current.status === "completed") {
+          setNotice("Final Production Pack completed. The project is now READY.");
+        } else {
+          setError(current.error_message || current.message || "Production pack failed.");
+        }
+        await onRefresh();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    }
+    if (mountedRef.current) {
+      setError("Timed out while waiting for the production pack job. Refresh to check its status.");
+    }
+  };
+
+  const handleRun = async () => {
+    setStarting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const started = await api.triggerProductionPack(projectId);
+      setJob(started);
+      await pollJob(started.job_id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start the production pack.");
+    } finally {
+      if (mountedRef.current) setStarting(false);
+    }
+  };
+
+  const handleRefresh = async () => {
+    setError(null);
+    try {
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not refresh readiness.");
+    }
+  };
+
+  const busy = starting || job?.status === "processing" || job?.status === "queued";
+  const ready = Boolean(readiness?.ready);
 
   return (
     <div className="space-y-6">
-      {/* Download Action Cards */}
-      <div className="p-6 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-sky-950/40 border border-slate-800 shadow-xl space-y-5">
-        <div className="flex items-center space-x-3">
-          <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/30">
-            <PackageCheck className="h-6 w-6" />
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-white">Final Production Package Delivery</h3>
-            <p className="text-xs text-slate-400">
-              Download the complete pre-production and production dossier formatted for studio producers & department heads.
-            </p>
-          </div>
+      <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-white">
+            <PackageCheck className="h-4 w-4 text-amber-400" />
+            Final Production Pack
+          </h1>
+          <p className="text-xs text-slate-400">
+            Built only from saved screenplay, breakdown, and budget data. READY is set only after every step passes.
+          </p>
         </div>
-
-        {/* 3 Download Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <a
-            href={api.getExportPdfUrl(project.id)}
-            download
-            className="flex items-center justify-center space-x-2.5 p-4 rounded-xl bg-slate-800/90 hover:bg-sky-500 hover:text-slate-950 text-white font-bold text-xs border border-slate-700 transition-all shadow-md group"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-50"
           >
-            <FileDown className="h-4 w-4 text-sky-400 group-hover:text-slate-950" />
-            <span>Download PDF Package</span>
-          </a>
-
-          <a
-            href={api.getExportDocxUrl(project.id)}
-            download
-            className="flex items-center justify-center space-x-2.5 p-4 rounded-xl bg-slate-800/90 hover:bg-indigo-500 hover:text-white text-white font-bold text-xs border border-slate-700 transition-all shadow-md group"
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleRun}
+            disabled={!ready || busy}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <FileText className="h-4 w-4 text-indigo-400 group-hover:text-white" />
-            <span>Download DOCX (Word)</span>
-          </a>
-
-          <a
-            href={api.getExportZipUrl(project.id)}
-            download
-            className="flex items-center justify-center space-x-2.5 p-4 rounded-xl bg-slate-800/90 hover:bg-emerald-500 hover:text-slate-950 text-white font-bold text-xs border border-slate-700 transition-all shadow-md group"
-          >
-            <Archive className="h-4 w-4 text-emerald-400 group-hover:text-slate-950" />
-            <span>Download Complete ZIP Bundle</span>
-          </a>
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+            <span>{busy ? "Building pack…" : ready ? "Build Final Pack" : "Not ready"}</span>
+          </button>
         </div>
       </div>
 
-      {/* Package Contents Checklist */}
-      <div className="p-6 rounded-xl bg-slate-900/80 border border-slate-800 space-y-4">
-        <h4 className="text-xs font-bold text-white uppercase tracking-wider font-mono border-b border-slate-800 pb-2.5">
-          Pack Manifest — 15 Verified Film Production Documents Included
-        </h4>
+      {error && (
+        <div className="flex items-start gap-2 rounded-xl border border-rose-900/60 bg-rose-950/30 p-3 text-xs text-rose-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {notice && (
+        <div className="flex items-start gap-2 rounded-xl border border-emerald-900/60 bg-emerald-950/20 p-3 text-xs text-emerald-200">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          {assetsIncluded.map((item, idx) => (
-            <div key={idx} className="flex items-center space-x-2.5 text-slate-300">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-              <span>{item}</span>
+      <div
+        className={`rounded-xl border p-5 ${
+          ready
+            ? "border-emerald-800/50 bg-emerald-950/20"
+            : "border-amber-800/50 bg-amber-950/20"
+        }`}
+      >
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            {ready ? (
+              <ShieldCheck className="h-6 w-6 shrink-0 text-emerald-400" />
+            ) : (
+              <AlertTriangle className="h-6 w-6 shrink-0 text-amber-400" />
+            )}
+            <div>
+              <p className={`text-sm font-bold ${ready ? "text-emerald-300" : "text-amber-300"}`}>
+                {ready ? "Production pack is READY" : "Production pack is not ready"}
+              </p>
+              <p className="text-[11px] text-slate-400">
+                {ready
+                  ? "All required artifacts are saved and reconciled."
+                  : readiness
+                  ? `Missing: ${readiness.missing.join(", ")}`
+                  : "Readiness has not been loaded yet."}
+              </p>
             </div>
-          ))}
+          </div>
+
+          {ready && (
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={api.getExportPdfUrl(projectId)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>PDF</span>
+              </a>
+              <a
+                href={api.getExportJsonUrl(projectId)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>JSON</span>
+              </a>
+            </div>
+          )}
+        </div>
+
+        {job && (
+          <div className="mt-4 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-slate-300">
+              <span>
+                {job.message || "Working…"} (step {job.current_step}/{job.total_steps})
+              </span>
+              <span className="font-mono">{job.progress_percentage}%</span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  job.status === "failed" ? "bg-rose-500" : "bg-emerald-400"
+                }`}
+                style={{ width: `${Math.min(100, job.progress_percentage)}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70">
+        <div className="border-b border-slate-800 p-4">
+          <h2 className="text-sm font-bold text-white">Readiness checklist</h2>
+          <p className="text-[11px] text-slate-400">
+            Each step reads persisted records; nothing is fabricated for the pack.
+          </p>
+        </div>
+        <div className="grid gap-3 p-4 md:grid-cols-2">
+          {!readiness ? (
+            <p className="text-xs text-slate-400">Readiness has not been calculated.</p>
+          ) : (
+            readiness.steps.map((step) => (
+              <div
+                key={step.key}
+                className={`flex items-start justify-between gap-3 rounded-lg border p-3 ${
+                  step.complete
+                    ? "border-emerald-900/50 bg-emerald-950/20"
+                    : "border-amber-900/50 bg-amber-950/20"
+                }`}
+              >
+                <div className="space-y-0.5">
+                  <p className={`text-xs font-semibold ${step.complete ? "text-emerald-300" : "text-amber-300"}`}>
+                    {step.label}
+                  </p>
+                  <p className="text-[11px] text-slate-400">{step.detail}</p>
+                </div>
+                {step.complete ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-sky-400">
+            <FileText className="h-4 w-4" />
+            <span>Screenplay</span>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-400">
+            The saved screenplay is included verbatim in the PDF and JSON dossier.
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-indigo-400">
+            <Clapperboard className="h-4 w-4" />
+            <span>Scene breakdown</span>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-400">
+            Persisted scenes, characters, props, and production requirements are exported.
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+            <FileJson className="h-4 w-4" />
+            <span>Confirmed budget</span>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-400">
+            Line items and verified INR totals are included with the readiness checklist.
+          </p>
         </div>
       </div>
     </div>

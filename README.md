@@ -1,16 +1,25 @@
 # FilmGPT — AI Film Production Manager
 
-FilmGPT turns a rough script into a structured, production-ready package. It keeps the
-original film-production workspace (projects, scripts, scenes, shots, schedule, budget,
-storyboards, translations, continuity, evaluation, and export) and adds:
+FilmGPT turns a screenplay into a structured, verified production package. The app has a
+deliberately small surface: six working features built on the existing Gemini, LangChain,
+LangGraph, FastAPI, Next.js, and SQLAlchemy stack.
 
-- **LangChain + Gemini** through the existing provider/config abstraction.
-- **LangGraph orchestration** for the full production pipeline with persisted job progress.
-- A persistent **ChatGPT-style assistant** at `/assistant`.
+## Features
 
-Demo mode is fully deterministic. When no valid Gemini key is configured, the app still
-works, but every AI result is labeled as a demo fallback — it is never reported as a live
-model success.
+| Feature | What it does |
+| --- | --- |
+| **Dashboard** | Portfolio view read from real project, scene, and budget records |
+| **Projects** | Create and open projects |
+| **FilmGPT Assistant** | Persistent Gemini chat grounded in the selected project |
+| **Screen Breakdown** | Gemini + LangChain Pydantic structured output, persisted and editable scenes |
+| **Budget Estimator** | Deterministic INR arithmetic, confirmed custom expenses, advisory AI suggestions |
+| **Final Production Pack** | Validates saved data, then exports the dossier as PDF and JSON |
+
+A project is only marked **READY** after the saved screenplay, scene breakdown, and budget
+all validate, and the budget arithmetic reconciles.
+
+Demo mode is fully deterministic and explicitly labelled. When no valid Gemini key is
+configured, results are never presented as live model success.
 
 ---
 
@@ -62,8 +71,8 @@ FilmGPT deploys as two services:
 The repository includes `render.yaml` for the backend, `frontend/vercel.json`,
 and a complete step-by-step guide in [`DEPLOY.md`](./DEPLOY.md).
 
-The included blueprint uses Render's **free** tier, so SQLite data and uploaded
-files reset when the service restarts or redeploys. For persistent data, upgrade
+The included blueprint uses Render's **free** tier, so SQLite data, checkpoints, and
+uploaded files reset when the service restarts or redeploys. For persistent data, upgrade
 to a paid Render instance with the disk configuration documented in `DEPLOY.md`.
 Never commit real secrets; set `GEMINI_API_KEY` and `CORS_ORIGINS` in the Render
 dashboard, and `NEXT_PUBLIC_API_URL` in Vercel.
@@ -84,16 +93,17 @@ placeholders only.
 | `DEMO_MODE` | Force deterministic demo providers when `true` |
 | `DATABASE_URL` | SQLAlchemy async URL (SQLite by default) |
 | `LANGGRAPH_CHECKPOINT_DB` | Optional checkpoint DB path (defaults beside `DATABASE_URL`) |
-| `CORS_ORIGINS` | JSON list of allowed frontend origins |
+| `CORS_ORIGINS` | JSON list or comma-separated list of allowed frontend origins |
 | `UPLOAD_MAX_BYTES` | Script upload size limit (default 25 MB) |
 | `RUN_GEMINI_LIVE_TEST` | Opt in to the live Gemini smoke test (`true`/`false`) |
 
 **Security:** never commit `backend/.env`. The repository ignores `.env`, SQLite
 databases, archives, and PDFs. Rotate any key that has ever been shared or exposed.
+Keys are only ever read server-side; the browser never receives them.
 
 If `DEMO_MODE=true`, the provider key is missing, or the LangChain provider cannot be
 constructed, the factory falls back to `DemoLLMProvider`. Responses expose
-`model_used`, `used_fallback`, and usage metadata so the UI can show the truth.
+`model_used`, `provider`, and `demo_mode` so the UI can show the truth.
 
 ---
 
@@ -101,48 +111,61 @@ constructed, the factory falls back to `DemoLLMProvider`. Responses expose
 
 ```text
 frontend/ (Next.js App Router, React 19, Tailwind v4)
-  app/assistant/page.tsx        persistent chat UI (streaming, history, copy, regenerate)
-  components/assistant/*        message rendering + confirmation UI
-  lib/api.ts                    typed API/SSE client
-  components/ui/PipelineModal   honest job polling (no simulated success)
+  app/page.tsx                      DB-backed portfolio dashboard
+  app/projects/[id]/page.tsx        project workspace (breakdown, budget, pack)
+  components/project/               Overview, Scenes, Budget, Export tabs
+  app/assistant/page.tsx            persistent chat UI (streaming, history, confirmation)
+  lib/api.ts                        typed API/SSE client
+  types/index.ts                    retained-feature TypeScript types
 
 backend/ (FastAPI, SQLAlchemy async, Pydantic v2)
-  app/services/ai/              LLMProvider interface + Gemini/Demo/OpenAI/FineTuned
-  app/services/assistant_service.py     conversations, context, streaming, confirmation
-  app/services/production_graph.py      LangGraph state machine + SQLite checkpoints
-  app/services/pipeline_orchestrator.py thin facade over the graph
-  app/api/v1/assistant.py       REST + SSE assistant endpoints
-  app/api/v1/production.py      production-pack trigger and job status
+  app/api/v1/dashboard.py           global dashboard aggregation
+  app/api/v1/breakdown.py           run/list/edit/delete scenes
+  app/api/v1/budget.py              deterministic budget, custom items, suggestions, JSON export
+  app/api/v1/pack.py                readiness, LangGraph run, PDF/JSON export
+  app/api/v1/assistant.py           REST + SSE assistant endpoints
+  app/services/llm_analyzer.py      strict structured breakdown + explicit demo fallback
+  app/services/budget_service.py    INR rate model and reconciliation
+  app/services/production_graph.py  three-step pack workflow with checkpoints
+  app/services/pack_service.py      persisted-data readiness and assembly
 ```
 
-### LangChain provider
+### Screen Breakdown
 
-`GeminiLLMProvider` uses `langchain_google_genai.ChatGoogleGenerativeAI` with async
-invocation, streaming, Pydantic structured output, usage metadata, sanitized errors, and
-bounded transient retries (max 2). Quota errors are not retried in a loop. Providers are
-created fresh per request, so there is no mutable cross-request screenplay cache.
+`POST /api/projects/{id}/breakdown` sends the saved screenplay to Gemini through
+LangChain structured output validated against Pydantic schemas. In **live mode**, LLM or
+schema failures raise a real `BreakdownError` and the API returns an error — there is no
+silent deterministic fallback. In **demo mode**, scenes are derived explicitly from the
+submitted screenplay and labelled as demo output. Scenes can be edited and deleted; every
+change is persisted.
 
-### LangGraph pipeline
+### Budget Estimator
 
-The production package is orchestrated as an explicit graph:
+The budget is deterministic arithmetic in INR (₹). Regional rates, shooting days, crew,
+locations, and contingency produce line items and totals. Confirmed custom expenses are
+added with `quantity × unit rate`, then contingency is recomputed. AI suggestions are
+advisory only and never alter confirmed totals. The budget and its JSON export are saved.
+
+### Final Production Pack
+
+The LangGraph workflow has three steps:
 
 ```text
-load -> analyze -> enhance -> breakdown -> camera -> schedule -> budget
-     -> translate -> storyboard -> continuity -> evaluate -> finalize
+validate saved artifacts -> assemble pack data -> mark READY
 ```
 
-`FilmProductionState` is serializable; the graph persists checkpoints with
-`AsyncSqliteSaver`, updates `GenerationJob` progress per node, routes failures with
-limited retries, and writes the final `result_payload`. A project is only marked ready
-when the graph actually completes and the computed readiness check passes.
+Readiness requires a saved screenplay, persisted scenes, a budget with line items, and
+reconciled arithmetic. The pack is assembled only from saved data — nothing is fabricated.
+Exports are available as PDF (`/api/projects/{id}/export/pdf`) and JSON
+(`/api/projects/{id}/export/json`).
 
 ### Assistant
 
 Conversations and messages persist in SQLite. The UI streams assistant output over SSE,
-supports conversation history, copy, regenerate, stop, and per-project grounding. The
-assistant is **read-only**: it cannot run SQL, shell commands, or arbitrary tools.
-Asking it to run a production package returns a confirmation prompt, and the job is only
-enqueued after the user explicitly confirms in the UI.
+supports conversation history, rename, copy, regenerate, stop, and per-project grounding.
+The assistant is **read-only**: it cannot run SQL, shell commands, or arbitrary tools.
+Asking it to build a production pack returns a confirmation prompt, and the job is only
+enqueued after the user explicitly confirms.
 
 ---
 
@@ -151,18 +174,32 @@ enqueued after the user explicitly confirms in the UI.
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Service, provider, model, demo status |
+| `GET` | `/api/dashboard` | Global portfolio dashboard |
 | `GET/POST` | `/api/projects` | List/create projects |
-| `POST` | `/api/projects/{id}/production-pack` | Enqueue the full pipeline |
+| `GET/PATCH/DELETE` | `/api/projects/{id}` | Read/update/delete a project |
+| `GET` | `/api/projects/{id}/dashboard` | Per-project summary |
+| `POST` | `/api/projects/{id}/breakdown` | Run structured screen breakdown |
+| `GET/PUT/DELETE` | `/api/projects/{id}/scenes...` | List/edit/delete persisted scenes |
+| `GET/POST` | `/api/projects/{id}/budget` | Read or calculate budget |
+| `POST` | `/api/projects/{id}/budget/items` | Add a confirmed expense |
+| `DELETE` | `/api/projects/{id}/budget/items/{item_id}` | Remove a confirmed expense |
+| `POST` | `/api/projects/{id}/budget/suggestions` | Advisory AI suggestions |
+| `GET` | `/api/projects/{id}/budget/export/json` | Export the budget as JSON |
+| `GET` | `/api/projects/{id}/production-pack/readiness` | Readiness checklist |
+| `POST` | `/api/projects/{id}/production-pack` | Enqueue the three-step pack job |
 | `GET` | `/api/jobs/{job_id}` | Job progress/status/result |
+| `GET` | `/api/projects/{id}/export/pdf` | Download the pack PDF |
+| `GET` | `/api/projects/{id}/export/json` | Download the pack JSON |
 | `GET/POST` | `/api/assistant/conversations` | List/create conversations |
 | `GET/PATCH/DELETE` | `/api/assistant/conversations/{id}` | Read/rename/delete |
 | `POST` | `/api/assistant/conversations/{id}/messages` | Non-streaming reply |
 | `POST` | `/api/assistant/conversations/{id}/messages/stream` | SSE streaming reply |
 | `POST` | `/api/assistant/conversations/{id}/regenerate` | Regenerate last answer |
-| `POST` | `/api/assistant/actions/production-pack` | Confirmation-gated pipeline run |
+| `POST` | `/api/assistant/actions/production-pack` | Confirmation-gated pack run |
 
-Existing project, script, scene, camera, budget, schedule, storyboard, translation,
-continuity, evaluation, RAG, and export routes remain under `/api`.
+Routes for removed features (continuity, evaluation, translations, storyboard, camera
+planning, RAG search) are not mounted and return `404`. Their database tables and models
+remain intact; no production data is dropped.
 
 ---
 
@@ -193,21 +230,18 @@ npx tsc --noEmit
 npm run build
 ```
 
-`npm run lint` still reports pre-existing warnings/errors in older components. The
-assistant, pipeline modal, and new API/types code are lint-clean.
-
 ---
 
 ## Reliability and Honest Reporting
 
 - No mutable screenplay cache; providers are stateless per request.
 - No blocking `time.sleep` in async paths.
-- One LLM call per step (no accidental duplicate enhancement calls).
+- One LLM call per step (no accidental duplicate calls).
 - Invalid model names and provider errors surface as errors instead of silent success.
-- Demo fallback is clearly labeled in job metadata and assistant messages.
+- Demo fallback is clearly labelled in API metadata and assistant messages.
 - Job polling failures stop with an explicit error; the UI never fakes completion.
-- Readiness and quality scores are computed heuristics, not model accuracy guarantees.
-- Failed or interrupted pipelines do not mark projects ready.
+- Budget totals are arithmetic, not model guesses.
+- Readiness requires persisted artifacts; failed jobs never mark a project ready.
 
 ---
 
@@ -218,7 +252,9 @@ assistant, pipeline modal, and new API/types code are lint-clean.
 - The app has no multi-user auth/RBAC; it is a local production tool.
 - The assistant is advisory and read-only. It cannot edit project data directly.
 - Gemini model availability and quotas depend on your Google account/project.
-- Storyboard images use the configured image provider; the default is a mock provider.
+- Render Free is ephemeral: SQLite data, checkpoints, and uploads reset on restart.
+- Removed feature tables still exist in the database for backward compatibility but are
+  not exposed by any API or UI.
 
 ---
 
@@ -228,21 +264,22 @@ assistant, pipeline modal, and new API/types code are lint-clean.
 ai-film-production-manager/
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/            FastAPI routers
+│   │   ├── api/v1/            FastAPI routers (dashboard, projects, scripts, breakdown,
+│   │   │                      budget, pack, assistant)
 │   │   ├── core/              settings
-│   │   ├── models/            SQLAlchemy models
+│   │   ├── models/            SQLAlchemy models (retained for all legacy tables)
 │   │   ├── schemas/           Pydantic schemas
-│   │   └── services/          AI providers, assistant, graph, pipeline, engines
+│   │   └── services/          AI providers, assistant, breakdown, budget, pack, graph
 │   ├── tests/
 │   ├── .env.example
 │   └── requirements.txt
 ├── frontend/
 │   └── src/
-│       ├── app/               App Router pages (/assistant, /projects, ...)
-│       ├── components/        layout, ui, project tabs, assistant
+│       ├── app/               App Router pages (/, /projects, /assistant, /settings)
+│       ├── components/        layout, project tabs, assistant
 │       ├── lib/api.ts         API + SSE client
 │       └── types/             shared TypeScript types
-├── .gsd/                      spec, plan, audit, state
+├── .gsd/                      spec, plan, state
 ├── render.yaml                Render Blueprint for the backend
 ├── DEPLOY.md                  Vercel + Render deployment runbook
 ├── frontend/vercel.json       Vercel build configuration

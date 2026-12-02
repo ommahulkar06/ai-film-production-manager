@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/layout/Navbar";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { Film, Sparkles, ArrowRight, Save, Clock, Globe } from "lucide-react";
+import { Film, ArrowRight, Save } from "lucide-react";
 import { api } from "@/lib/api";
 
 export default function NewProjectWizardPage() {
@@ -24,7 +24,7 @@ export default function NewProjectWizardPage() {
   const [productionScale, setProductionScale] = useState("Independent Festival Tier");
   const [targetAudience, setTargetAudience] = useState("Film Festival Circuit & OTT Anthology");
 
-  const handleSubmit = async (e: React.FormEvent, isDraft: boolean = false) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
       alert("Please enter a project title.");
@@ -45,15 +45,8 @@ export default function NewProjectWizardPage() {
         country_region: countryRegion,
         production_scale: productionScale,
         target_audience: targetAudience,
-        status: isDraft ? "draft" : "ready"
+        status: "draft"
       });
-
-      // Submit sample starting script so pipeline can run immediately
-      await api.submitScriptText(
-        created.id,
-        `SCENE 1: INT. STUDY - NIGHT\nRain lashes against the window. The protagonist sits at an antique desk examining a confidential document.`,
-        "text"
-      );
 
       router.push(`/projects/${created.id}`);
     } catch (err: any) {
@@ -87,13 +80,13 @@ export default function NewProjectWizardPage() {
             </div>
             <h1 className="text-2xl font-bold text-white">Initialize New Film Production Dossier</h1>
             <p className="text-xs text-slate-400">
-              Configure parameters to guide AI screenplay enhancement, regional budget benchmarking, and shot planning.
+              Configure the project, then add a screenplay, run the screen breakdown, and estimate the budget.
             </p>
           </div>
 
           {/* Form */}
           <form
-            onSubmit={(e) => handleSubmit(e, false)}
+            onSubmit={(e) => handleSubmit(e)}
             className="p-8 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-6"
           >
             {/* Project Title */}
@@ -257,7 +250,7 @@ export default function NewProjectWizardPage() {
             <div className="pt-6 border-t border-slate-800 flex flex-wrap items-center justify-between gap-4">
               <button
                 type="button"
-                onClick={(e) => handleSubmit(e, true)}
+                onClick={(e) => handleSubmit(e)}
                 disabled={submitting}
                 className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition-colors"
               >
@@ -270,7 +263,7 @@ export default function NewProjectWizardPage() {
                 disabled={submitting}
                 className="flex items-center space-x-2 px-6 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-lg shadow-sky-500/25 transition-all hover:scale-[1.02]"
               >
-                <span>{submitting ? "Creating Project..." : "Create Project & Open Studio"}</span>
+                <span>{submitting ? "Creating Project..." : "Create Project & Open Workspace"}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>

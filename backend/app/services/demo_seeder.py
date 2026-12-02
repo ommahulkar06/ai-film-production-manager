@@ -1,9 +1,9 @@
 import logging
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.models import Project, Script
-from app.services.pipeline_orchestrator import PipelineOrchestrator
-from app.services.rag.vector_store import RAGVectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -31,20 +31,18 @@ The car speeds away into the darkness, leaving tire tracks in the mud."""
 
 
 async def seed_demo_project_if_needed(db: AsyncSession):
-    # 1. Seed RAG knowledge base first
-    rag_store = RAGVectorStore(db)
-    await rag_store.seed_default_knowledge()
+    """Seed only the project and screenplay.
 
-    # 2. Check if demo project exists
+    Generated scenes and budgets are never fabricated on startup. The user must
+    run Screen Breakdown and Budget Estimator explicitly.
+    """
     stmt = select(Project).where(Project.title == "The Last Letter")
-    res = await db.execute(stmt)
-    existing = res.scalar_one_or_none()
-
+    existing = (await db.execute(stmt)).scalar_one_or_none()
     if existing:
-        logger.info("Demo project 'The Last Letter' already seeded.")
+        logger.info("Demo project 'The Last Letter' already exists.")
         return existing.id
 
-    logger.info("Seeding realistic demo project 'The Last Letter'...")
+    logger.info("Seeding demo project 'The Last Letter' (project + screenplay only).")
     project = Project(
         title="The Last Letter",
         genre="Drama / Psychological Thriller",
@@ -59,27 +57,19 @@ async def seed_demo_project_if_needed(db: AsyncSession):
         target_audience="Film Festival Circuit & Digital Premiere",
         status="draft",
         production_readiness=0.0,
-        ai_quality_score=0.0
+        ai_quality_score=0.0,
     )
     db.add(project)
     await db.flush()
 
-    script = Script(
-        project_id=project.id,
-        raw_content=DEMO_SCRIPT_CONTENT,
-        source_type="text",
-        file_name="the_last_letter_rough_draft.txt",
-        detected_language="en"
+    db.add(
+        Script(
+            project_id=project.id,
+            raw_content=DEMO_SCRIPT_CONTENT,
+            source_type="text",
+            file_name="the_last_letter_rough_draft.txt",
+            detected_language="en",
+        )
     )
-    db.add(script)
     await db.commit()
-
-    # Run the full 10-step orchestrator pipeline to populate scenes, shots, budget, etc.
-    try:
-        orchestrator = PipelineOrchestrator(db)
-        await orchestrator.run_full_pipeline(project.id)
-        logger.info("Demo project fully populated with production package!")
-    except Exception as e:
-        logger.error(f"Error running pipeline for demo project: {e}", exc_info=True)
-
     return project.id

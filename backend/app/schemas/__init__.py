@@ -47,10 +47,6 @@ class ScriptInput(BaseModel):
     file_name: Optional[str] = None
 
 
-class ScriptEnhanceRequest(BaseModel):
-    instructions: Optional[str] = "Enhance screenplay to standard industry master-scene format with vivid sensory actions and sharp subtext."
-
-
 class ScriptResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -60,8 +56,6 @@ class ScriptResponse(BaseModel):
     source_type: str
     file_name: Optional[str] = None
     detected_language: str
-    enhanced_content: Optional[str] = None
-    changes_made: List[Dict[str, Any]] = Field(default_factory=list)
     created_at: datetime
 
 
@@ -128,40 +122,6 @@ class StructuredScriptAnalysis(BaseModel):
     special_requirements: List[str] = Field(default_factory=list)
 
 
-# --- SHOT & CAMERA SCHEMAS ---
-class ShotSchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: Optional[str] = None
-    shot_number: int
-    shot_type: str
-    framing: str
-    camera_angle: str
-    camera_movement: str
-    lens: str
-    composition: str
-    lighting: str
-    depth_of_field: str
-    subject: str
-    purpose: str
-    reason: str
-
-
-class SceneWithShotsResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    scene_id: str
-    scene_number: int
-    heading: str
-    location: str
-    time: str
-    shots: List[ShotSchema]
-
-
-class ShotListResponse(BaseModel):
-    shots: List[ShotSchema] = Field(default_factory=list)
-
-
 # --- BUDGET SCHEMAS ---
 class BudgetItemSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -193,163 +153,6 @@ class BudgetResponse(BaseModel):
     items: List[BudgetItemSchema] = Field(default_factory=list)
 
 
-# --- PRODUCTION & SCHEDULE SCHEMAS ---
-class ScheduleDaySchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    day_number: int
-    date_label: str
-    location_name: str
-    scene_ids: List[str]
-    character_names: List[str]
-    equipment_summary: str
-    estimated_hours: float
-    notes: Optional[str] = None
-
-
-class ScheduleResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    project_id: str
-    total_shooting_days: int
-    optimization_notes: str
-    days: List[ScheduleDaySchema] = Field(default_factory=list)
-
-
-class CastMemberSchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    character_name: str
-    role_type: str
-    actor_suggested: str
-    shooting_days: int
-    notes: Optional[str] = None
-
-
-class CrewMemberSchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    department: str
-    role: str
-    days_required: int
-    notes: Optional[str] = None
-
-
-class EquipmentSchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    category: str
-    item_name: str
-    quantity: int
-    daily_rate: float
-    linked_shots: List[str] = Field(default_factory=list)
-    notes: Optional[str] = None
-
-
-# --- STORYBOARD SCHEMAS ---
-class StoryboardFrameSchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    scene_id: str
-    shot_id: str
-    shot_number: int
-    prompt: str
-    visual_description: str
-    camera: str
-    angle: str
-    lighting: str
-    style: str
-    image_url: Optional[str] = None
-    generation_status: str
-
-
-# --- MULTILINGUAL & TRANSLATION SCHEMAS ---
-class TranslationRequest(BaseModel):
-    target_language: str = Field(..., json_schema_extra={"example": "hi"})
-
-
-class TranslationResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    project_id: str
-    original_language: str
-    target_language: str
-    translated_screenplay: str
-    quality_score: float
-    terminology_warnings: List[str] = Field(default_factory=list)
-    consistency_warnings: List[str] = Field(default_factory=list)
-    issues: List[str] = Field(default_factory=list)
-
-
-# --- CONTINUITY & OPTIMIZATION SCHEMAS ---
-class ContinuityIssueSchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    scene_from_id: str
-    scene_to_id: str
-    category: str
-    severity: str
-    issue_text: str
-    suggestion: Optional[str] = None
-    resolved: bool = False
-
-
-class OptimizationRecommendationSchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    category: str
-    current_plan: str
-    suggested_plan: str
-    potential_savings: str
-    reason: str
-
-
-# --- EVALUATION & HUMAN REVIEW SCHEMAS ---
-class EvaluationRunResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    project_id: str
-    run_name: str
-    dataset_name: str
-    overall_score: float
-    script_score: float
-    scene_score: float
-    character_score: float
-    translation_score: float
-    camera_score: float
-    budget_score: float
-    storyboard_score: float
-    target_achieved: bool
-    metrics_detail: Dict[str, Any] = Field(default_factory=dict)
-    module_weaknesses: List[Dict[str, Any]] = Field(default_factory=list)
-    created_at: datetime
-
-
-class ReviewerFeedbackCreate(BaseModel):
-    reviewer_name: str = "Lead Reviewer"
-    accuracy_score: int = Field(5, ge=1, le=5)
-    relevance_score: int = Field(5, ge=1, le=5)
-    consistency_score: int = Field(5, ge=1, le=5)
-    quality_score: int = Field(5, ge=1, le=5)
-    translation_score: int = Field(5, ge=1, le=5)
-    camera_score: int = Field(5, ge=1, le=5)
-    notes: Optional[str] = None
-
-
-class ReviewerFeedbackResponse(ReviewerFeedbackCreate):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    project_id: str
-    created_at: datetime
-
-
 # --- GENERATION JOB SCHEMAS ---
 class JobStatusResponse(BaseModel):
     job_id: str
@@ -364,39 +167,177 @@ class JobStatusResponse(BaseModel):
     result_payload: Optional[Dict[str, Any]] = None
 
 
-# --- RAG SCHEMAS ---
-class KnowledgeDocCreate(BaseModel):
+# --- SCENE SCHEMAS (Screen Breakdown) ---
+class SceneResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    project_id: str
+    scene_id: str
+    scene_number: int
+    heading: str
+    int_ext: str
+    location_name: str
+    time_of_day: str
+    duration_estimate: str
+    action_description: Optional[str] = None
+    dialogue_summary: Optional[str] = None
+    characters: List[str] = Field(default_factory=list)
+    extras: List[str] = Field(default_factory=list)
+    props: List[str] = Field(default_factory=list)
+    wardrobe: List[str] = Field(default_factory=list)
+    vehicles: List[str] = Field(default_factory=list)
+    lighting_needs: str = ""
+    sound_needs: str = ""
+    vfx: str = "None"
+    sfx: str = "None"
+    makeup: str = "Natural"
+    difficulty: str = "Medium"
+    special_equipment: str = ""
+    weather: str = ""
+    continuity_requirements: str = ""
+    order_index: int = 1
+
+
+class SceneUpdate(BaseModel):
+    heading: Optional[str] = None
+    int_ext: Optional[str] = None
+    location_name: Optional[str] = None
+    time_of_day: Optional[str] = None
+    duration_estimate: Optional[str] = None
+    action_description: Optional[str] = None
+    dialogue_summary: Optional[str] = None
+    characters: Optional[List[str]] = None
+    extras: Optional[List[str]] = None
+    props: Optional[List[str]] = None
+    wardrobe: Optional[List[str]] = None
+    vehicles: Optional[List[str]] = None
+    lighting_needs: Optional[str] = None
+    sound_needs: Optional[str] = None
+    vfx: Optional[str] = None
+    sfx: Optional[str] = None
+    makeup: Optional[str] = None
+    difficulty: Optional[str] = None
+    special_equipment: Optional[str] = None
+    weather: Optional[str] = None
+    continuity_requirements: Optional[str] = None
+
+
+class BreakdownResponse(BaseModel):
+    project_id: str
+    scene_count: int
+    character_count: int
+    location_count: int
+    model_used: str
+    provider: str
+    demo_mode: bool
+    scenes: List[SceneResponse] = Field(default_factory=list)
+
+
+# --- BUDGET INPUT SCHEMAS ---
+class BudgetCalculateRequest(BaseModel):
+    shooting_days: Optional[int] = Field(None, ge=1, le=365)
+    lead_actors_count: Optional[int] = Field(None, ge=1, le=50)
+    supporting_actors_count: Optional[int] = Field(None, ge=0, le=200)
+    locations_count: Optional[int] = Field(None, ge=1, le=100)
+    crew_headcount: Optional[int] = Field(None, ge=1, le=500)
+    contingency_percentage: float = Field(10.0, ge=0, le=100)
+
+
+class BudgetItemCreate(BaseModel):
+    category: str = Field(..., min_length=1, max_length=100)
+    item_name: str = Field(..., min_length=1, max_length=255)
+    quantity: float = Field(1.0, ge=0)
+    unit: str = Field("fixed", min_length=1, max_length=50)
+    unit_rate: float = Field(..., ge=0)
+    notes: Optional[str] = None
+
+
+class BudgetSuggestion(BaseModel):
     title: str
-    category: str
-    content: str
-    metadata_info: Dict[str, Any] = Field(default_factory=dict)
+    detail: str
+    estimated_savings: Optional[str] = None
 
 
-class KnowledgeSearchResult(BaseModel):
-    chunk_id: str
-    title: str
-    category: str
-    text: str
-    score: float
+class BudgetSuggestionList(BaseModel):
+    suggestions: List[BudgetSuggestion] = Field(default_factory=list)
 
 
-# --- DASHBOARD SUMMARY SCHEMA ---
+class BudgetSuggestionsResponse(BaseModel):
+    suggestions: List[BudgetSuggestion] = Field(default_factory=list)
+    model_used: str
+    provider: str
+    demo_mode: bool
+
+
+# --- DASHBOARD SUMMARY SCHEMAS ---
 class DashboardSummaryResponse(BaseModel):
     project_id: str
     title: str
     genre: str
+    status: str
     scene_count: int
     character_count: int
     location_count: int
-    shooting_days: int
     estimated_budget: float
     currency_symbol: str
     production_readiness: float
-    ai_quality_score: float
-    continuity_warning_count: int
-    recent_generations: List[Dict[str, Any]]
+    script_present: bool
+    scenes_present: bool
+    budget_present: bool
+    updated_at: datetime
+
+
+class RecentProjectSummary(BaseModel):
+    id: str
+    title: str
+    genre: str
+    status: str
+    production_readiness: float
+    scene_count: int
+    budget_total: float
+    currency_symbol: str
+    updated_at: datetime
+
+
+class RecentActivity(BaseModel):
+    job_id: str
+    project_id: str
+    project_title: str
+    job_type: str
+    status: str
+    message: str
+    updated_at: datetime
+
+
+class GlobalDashboardResponse(BaseModel):
+    total_projects: int
+    total_scenes: int
+    total_budget: float
+    currency_symbol: str
+    ready_projects: int
+    draft_projects: int
+    recent_projects: List[RecentProjectSummary] = Field(default_factory=list)
+    recent_activities: List[RecentActivity] = Field(default_factory=list)
     model_used: str
-    is_demo_mode: bool
+    demo_mode: bool
+
+
+# --- FINAL PRODUCTION PACK SCHEMAS ---
+class PackStepStatus(BaseModel):
+    key: str
+    label: str
+    complete: bool
+    detail: str
+
+
+class PackReadinessResponse(BaseModel):
+    project_id: str
+    ready: bool
+    steps: List[PackStepStatus] = Field(default_factory=list)
+    missing: List[str] = Field(default_factory=list)
+    model_used: str
+    demo_mode: bool
 
 
 # --- FILMGPT ASSISTANT SCHEMAS ---

@@ -25,8 +25,6 @@ export interface Script {
   source_type: string;
   file_name?: string;
   detected_language: string;
-  enhanced_content?: string;
-  changes_made: Array<{ change: string; category: string }>;
   created_at: string;
 }
 
@@ -59,22 +57,42 @@ export interface Scene {
   order_index: number;
 }
 
-export interface Shot {
-  id: string;
-  scene_id: string;
+export type SceneUpdate = Partial<
+  Pick<
+    Scene,
+    | "heading"
+    | "int_ext"
+    | "location_name"
+    | "time_of_day"
+    | "duration_estimate"
+    | "action_description"
+    | "dialogue_summary"
+    | "characters"
+    | "extras"
+    | "props"
+    | "wardrobe"
+    | "vehicles"
+    | "lighting_needs"
+    | "sound_needs"
+    | "vfx"
+    | "sfx"
+    | "makeup"
+    | "difficulty"
+    | "special_equipment"
+    | "weather"
+    | "continuity_requirements"
+  >
+>;
+
+export interface BreakdownResult {
   project_id: string;
-  shot_number: number;
-  shot_type: string;
-  framing: string;
-  camera_angle: string;
-  camera_movement: string;
-  lens: string;
-  composition: string;
-  lighting: string;
-  depth_of_field: string;
-  subject: string;
-  purpose: string;
-  reason: string;
+  scene_count: number;
+  character_count: number;
+  location_count: number;
+  model_used: string;
+  provider: string;
+  demo_mode: boolean;
+  scenes: Scene[];
 }
 
 export interface BudgetItem {
@@ -103,154 +121,94 @@ export interface Budget {
   items: BudgetItem[];
 }
 
-export interface ScheduleDay {
-  day_number: number;
-  date_label: string;
-  location_name: string;
-  scene_ids: string[];
-  character_names: string[];
-  equipment_summary: string;
-  estimated_hours: number;
-  notes?: string;
+export interface BudgetCalculateInput {
+  shooting_days?: number;
+  lead_actors_count?: number;
+  supporting_actors_count?: number;
+  locations_count?: number;
+  crew_headcount?: number;
+  contingency_percentage?: number;
 }
 
-export interface Schedule {
-  id: string;
-  project_id: string;
-  total_shooting_days: number;
-  optimization_notes: string;
-  days: ScheduleDay[];
+export interface BudgetSuggestion {
+  title: string;
+  detail: string;
+  estimated_savings?: string | null;
 }
 
-export interface CastMember {
-  id?: string;
-  character_name: string;
-  role_type: string;
-  actor_suggested: string;
-  shooting_days: number;
-  notes?: string;
-}
-
-export interface CrewMember {
-  id?: string;
-  department: string;
-  role: string;
-  days_required: number;
-  notes?: string;
-}
-
-export interface EquipmentItem {
-  id?: string;
-  category: string;
-  item_name: string;
-  quantity: number;
-  daily_rate: number;
-  notes?: string;
-}
-
-export interface StoryboardFrame {
-  id: string;
-  scene_id: string;
-  shot_id: string;
-  shot_number: number;
-  prompt: string;
-  visual_description: string;
-  camera: string;
-  angle: string;
-  lighting: string;
-  style: string;
-  image_url?: string;
-  generation_status: string;
-}
-
-export interface Translation {
-  id: string;
-  project_id: string;
-  original_language: string;
-  target_language: string;
-  translated_screenplay: string;
-  quality_score: number;
-  terminology_warnings: string[];
-  consistency_warnings: string[];
-  issues: string[];
-  created_at: string;
-}
-
-export interface ContinuityIssue {
-  id: string;
-  scene_from_id: string;
-  scene_to_id: string;
-  category: string;
-  severity: "info" | "warning" | "high";
-  issue_text: string;
-  suggestion?: string;
-  resolved: boolean;
-}
-
-export interface OptimizationRecommendation {
-  id: string;
-  category: string;
-  current_plan: string;
-  suggested_plan: string;
-  potential_savings: string;
-  reason: string;
-}
-
-export interface EvaluationRun {
-  id: string;
-  project_id: string;
-  run_name: string;
-  dataset_name: string;
-  overall_score: number;
-  script_score: number;
-  scene_score: number;
-  character_score: number;
-  translation_score: number;
-  camera_score: number;
-  budget_score: number;
-  storyboard_score: number;
-  target_achieved: boolean;
-  metrics_detail: Record<string, any>;
-  module_weaknesses: Array<{
-    module: string;
-    score: number;
-    target: number;
-    status: string;
-    suggestion: string;
-  }>;
-  created_at: string;
-}
-
-export interface ReviewerFeedback {
-  id?: string;
-  project_id: string;
-  reviewer_name: string;
-  accuracy_score: number;
-  relevance_score: number;
-  consistency_score: number;
-  quality_score: number;
-  translation_score: number;
-  camera_score: number;
-  notes?: string;
-  created_at?: string;
+export interface BudgetSuggestions {
+  suggestions: BudgetSuggestion[];
+  model_used: string;
+  provider: string;
+  demo_mode: boolean;
 }
 
 export interface DashboardSummary {
   project_id: string;
   title: string;
   genre: string;
+  status: string;
   scene_count: number;
   character_count: number;
   location_count: number;
-  shooting_days: number;
   estimated_budget: number;
   currency_symbol: string;
   production_readiness: number;
-  ai_quality_score: number;
-  continuity_warning_count: number;
-  recent_generations: Array<{ step: string; status: string; updated: string }>;
+  script_present: boolean;
+  scenes_present: boolean;
+  budget_present: boolean;
+  updated_at: string;
+}
+
+export interface RecentProjectSummary {
+  id: string;
+  title: string;
+  genre: string;
+  status: string;
+  production_readiness: number;
+  scene_count: number;
+  budget_total: number;
+  currency_symbol: string;
+  updated_at: string;
+}
+
+export interface RecentActivity {
+  job_id: string;
+  project_id: string;
+  project_title: string;
+  job_type: string;
+  status: string;
+  message: string;
+  updated_at: string;
+}
+
+export interface GlobalDashboard {
+  total_projects: number;
+  total_scenes: number;
+  total_budget: number;
+  currency_symbol: string;
+  ready_projects: number;
+  draft_projects: number;
+  recent_projects: RecentProjectSummary[];
+  recent_activities: RecentActivity[];
   model_used: string;
-  is_demo_mode: boolean;
+  demo_mode: boolean;
+}
+
+export interface PackStep {
+  key: string;
+  label: string;
+  complete: boolean;
+  detail: string;
+}
+
+export interface PackReadiness {
+  project_id: string;
+  ready: boolean;
+  steps: PackStep[];
+  missing: string[];
+  model_used: string;
+  demo_mode: boolean;
 }
 
 export interface GenerationJob {
@@ -264,6 +222,17 @@ export interface GenerationJob {
   message: string;
   error_message?: string;
   result_payload?: Record<string, unknown>;
+}
+
+export interface HealthStatus {
+  status: string;
+  service: string;
+  version: string;
+  demo_mode: boolean;
+  llm_provider: string;
+  llm_model: string;
+  llm_configured: boolean;
+  assistant_enabled: boolean;
 }
 
 export interface AssistantMessage {

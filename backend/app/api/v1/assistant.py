@@ -24,7 +24,8 @@ from app.schemas import (
 )
 from app.services.assistant_service import AssistantError, AssistantService
 from app.services.assistant_service import _message_payload  # shared SSE payload shape
-from app.api.v1.production import run_pipeline_task
+from app.api.v1.pack import run_pack_task
+from app.services.pack_service import compute_readiness
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -197,25 +198,33 @@ async def confirm_production_pack(
         return ProductionActionResponse(
             requires_confirmation=True,
             message=(
-                "This will run the full 10-step production pipeline and may consume "
-                "significant AI quota. Confirm to continue."
+                "This will assemble the Final Production Pack from your saved screenplay, "
+                "breakdown, and budget. Confirm to continue."
             ),
+        )
+
+    readiness = await compute_readiness(db, data.project_id)
+    if not readiness["ready"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Production pack is not ready. Missing: "
+            + ", ".join(readiness["missing"]),
         )
 
     job = GenerationJob(
         project_id=data.project_id,
-        job_type="full_production_package",
+        job_type="final_production_pack",
         status="processing",
         current_step=1,
-        total_steps=10,
+        total_steps=3,
         progress_percentage=5,
-        message="Step 1/10 - Confirmed from FilmGPT assistant",
+        message="Step 1/3 - Confirmed from FilmGPT assistant",
     )
     db.add(job)
     await db.commit()
     await db.refresh(job)
 
-    background_tasks.add_task(run_pipeline_task, data.project_id, job.id)
+    background_tasks.add_task(run_pack_task, data.project_id, job.id)
 
     return ProductionActionResponse(
         requires_confirmation=False,

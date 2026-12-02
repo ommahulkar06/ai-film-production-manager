@@ -1,58 +1,49 @@
-# SPEC.md — FilmGPT / AI Film Production Manager
+# SPEC.md — FilmGPT Simplified Production Manager
 
-## Status: FINALIZED
+## Status: ACTIVE
 
 ## Objective
-Evolve the existing AI Film Production Manager into **FilmGPT**: a reliable, ChatGPT-like film production assistant that preserves existing project/production features while adding LangChain-based Gemini integration, LangGraph-orchestrated production workflows, and a persistent assistant chat experience.
+Simplify the existing FilmGPT application to six working features and remove the six
+unwanted features, without rebuilding from scratch or destroying saved data.
 
-## Scope
+## Retained Features
+1. **Dashboard** — portfolio overview backed by real database records.
+2. **Projects** — create, list, open, update, and delete projects (with confirmation).
+3. **FilmGPT Assistant** — persistent conversations, streaming, copy, regenerate,
+   project context, and real errors.
+4. **Screen Breakdown** — Gemini + LangChain Pydantic structured output, validation,
+   editable/persisted scenes, and real error handling.
+5. **Budget Estimator** — deterministic INR ₹ arithmetic, custom confirmed expenses,
+   AI suggestions clearly separated from confirmed costs, persistence and export.
+6. **Final Production Pack** — LangGraph workflow over actual saved project, screenplay,
+   breakdown, and budget data; READY only after every required step succeeds; PDF + JSON export.
+7. **Settings** — read-only, real system/provider status (no fake save).
 
-### In Scope
-- Preserve existing FastAPI + SQLAlchemy async backend, Next.js frontend, project/script/production/budget/storyboard/translation/continuity/evaluation/export flows.
-- LangChain Gemini integration through existing provider/config abstraction (`LLM_PROVIDER`, `LLM_API_KEY`/`GEMINI_API_KEY`, `LLM_MODEL`).
-- Structured screenplay analysis using Pydantic schemas and validated outputs.
-- LangGraph orchestration for the full production pipeline, with serializable state, progress persistence to `GenerationJob`, error routing, retries for transient failures, and checkpointing strategy.
-- ChatGPT-style `/assistant` UI with server-persisted conversations/messages, streaming responses, conversation history, copy/regenerate, and film-production-aware assistant behavior.
-- Security hardening: no frontend secrets, safe `.env.example`, env-driven CORS, no credential logging, transparent fallback behavior.
-- Automated tests (mocked by default; live Gemini opt-in only) and documentation updates.
+## Removed Features (UI + exclusive code)
+- Script Studio (screenplay enhancement/analysis UI)
+- Production & Cast Management
+- Camera Planner
+- Continuity Checker
+- Multilingual Studio
+- AI Quality Evaluation
+- Visual Storyboard (not in the retained feature list; removed from UI)
 
-### Out of Scope
-- Full rewrite or framework migration.
-- Fine-tuning a model or claiming fine-tuned behavior.
-- Multi-user auth/enterprise RBAC beyond existing project model.
-- Production-grade distributed queue/checkpoint infra beyond documented SQLite-appropriate approach.
+## Hard Requirements
+- Preserve all database tables and existing project records. Never drop tables or delete data.
+- Gemini keys remain server-side only.
+- Never display fabricated AI answers, scores, success states, or statistics.
+- Screen Breakdown uses the existing `LLMProvider` abstraction (`ChatGoogleGenerativeAI`)
+  with `StructuredScriptAnalysis` validation.
+- Final Production Pack must fail clearly and leave the project NOT ready when any
+  required artifact is missing or invalid.
+- Tests use mocked/demo providers by default; live Gemini is opt-in only.
+- Backend tests, frontend typecheck, and frontend production build must pass.
 
-## Functional Requirements & Acceptance Criteria
-
-1. **Existing features preserved**
-   - AC: Project CRUD, script upload/text, enhance/analyze, production-pack trigger/status, dashboard, budget/schedule/storyboard/translation/continuity/evaluation/export endpoints still work; frontend builds.
-
-2. **LangChain Gemini provider**
-   - AC: Gemini accessed via LangChain `ChatGoogleGenerativeAI` (or verified current equivalent) behind existing `LLMProvider` interface; config uses existing settings; no second Gemini config system; async/streaming supported where used.
-
-3. **Structured output validation**
-   - AC: Screenplay analysis reuses/extends existing Pydantic schema (`StructuredScriptAnalysis`); invalid LLM output is handled safely; validated data only reaches persistence.
-
-4. **LangGraph production pipeline**
-   - AC: Full production pack is orchestrated by LangGraph graph/nodes using existing services; state is serializable; `GenerationJob` progress/errors updated; failures route/report clearly; retries limited for transient errors; checkpoint/resume strategy implemented/documented.
-
-5. **FilmGPT chat assistant**
-   - AC: `/assistant` route provides ChatGPT-style UI (sidebar, history, new chat, messages, composer, streaming, copy, regenerate, loading/error states). Conversations/messages persist in DB and survive refresh.
-
-6. **Film-production-aware assistant**
-   - AC: System prompt defines FilmGPT role; assistant can answer film-production questions and invoke controlled backend production capabilities; no arbitrary SQL/shell/filesystem execution; expensive jobs require confirmation.
-
-7. **Correctness & reliability**
-   - AC: No mutable cross-request screenplay cache leak; no blocking sleep in async provider paths; real model/fallback metadata visible; demo fallback never misreported as live success; exhausted quota not retried endlessly; failed jobs not marked ready; readiness score is documented/reproducible heuristic, not “accuracy”.
-
-8. **Security**
-   - AC: No API key in frontend; `.env.example` has placeholders only; `.env` untouched; CORS from env settings; secrets excluded from logs/archives.
-
-9. **Testing & docs**
-   - AC: Automated tests cover LangChain/provider, LangGraph/pipeline, chat endpoints/persistence/streaming, key existing flows; normal tests mock LLM calls; frontend lint/build pass; README updated with architecture, setup, LangChain/LangGraph, testing, quota/fallback, limitations.
-
-## Constraints
-- Work inside existing repo; inspect before changing.
-- Follow SPEC → PLAN → EXECUTE → VERIFY → COMMIT.
-- Small verifiable phases; preserve working behavior.
-- No unnecessary dependencies/architecture.
+## Acceptance Criteria
+- Sidebar contains exactly: Dashboard, Projects, FilmGPT Assistant, Screen Breakdown,
+  Budget Estimator, Final Production Pack, Settings.
+- Removed feature routes/endpoints return 404 (not mounted).
+- Breakdown persists scenes and supports editing.
+- Budget totals are reproducible arithmetic; custom items recompute totals.
+- Pack readiness is computed from real saved data; export JSON and PDF use saved data.
+- No hardcoded dashboard/budget/quality values are rendered as real data.

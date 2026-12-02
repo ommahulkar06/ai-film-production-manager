@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "FilmGPT | AI Film Production Manager",
   description:
-    "FilmGPT turns rough scripts into industry screenplays, camera shot lists, deterministic budgets, storyboards, multilingual drafts, and production packs with an integrated LangGraph pipeline and persistent assistant.",
+    "FilmGPT turns screenplays into structured scene breakdowns, deterministic INR budgets, and validated final production packs with a persistent Gemini assistant.",
 };
 
 export default function RootLayout({

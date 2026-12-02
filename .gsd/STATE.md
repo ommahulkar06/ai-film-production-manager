@@ -1,108 +1,86 @@
 # STATE.md — FilmGPT
 
 ## Current Wave
-Wave 5 — Verification & Documentation (complete)
+Wave 6 — Feature simplification and verification (complete)
 
 ## Status
-- Waves 2–5 implemented: LangChain Gemini provider, LangGraph production graph,
-  persistent FilmGPT assistant, frontend `/assistant` UI, honest pipeline modal, docs.
+- The app now exposes exactly six features: Dashboard, Projects, FilmGPT Assistant,
+  Screen Breakdown, Budget Estimator, and Final Production Pack, plus Settings.
+- Six unwanted features were removed from the UI and API: Script Studio, Production &
+  Cast Management, Camera Planner, Continuity Checker, Multilingual Studio, and AI
+  Quality Evaluation. Visual Storyboard also left the UI.
+- Database models/tables and migrations were preserved. No project data was dropped.
 - `backend/.env` remains quarantined outside the repo. It was never read, logged, or
   committed. Treat any previously exposed key as compromised and rotate it externally.
-- Git repository has no commits yet; the working tree is untracked and ready for the
-  first verified commit.
 
 ## Implemented
-### Wave 2 — LangChain / providers
-- Pinned `langchain-core==1.8.5`, `langchain-google-genai==4.5.3`,
-  `langgraph==1.2.25`, `langgraph-checkpoint-sqlite==3.1.3`.
-- `LLMProvider` extended with `LLMTextResult`, `LLMStreamChunk`, `LLMUsage`, streaming,
-  and provenance; `errors.py` adds an error taxonomy.
-- `GeminiLLMProvider` uses async `ChatGoogleGenerativeAI`, structured output with schema
-  validation, usage metadata, sanitized errors, bounded transient retries (max 2), and no
-  quota retry loops. No mutable screenplay cache. Providers are created per request.
-- Demo, OpenAI-compatible, and fine-tuned providers updated for the new contract.
-- `ScreenplayEngine`, `CameraPlanner`, and `EvaluationEngine` now compute real results /
-  metrics; demo fallbacks are explicit and labeled.
 
-### Wave 3 — LangGraph pipeline
-- `production_graph.py` implements 12 nodes:
-  `load → analyze → enhance → breakdown → camera → schedule → budget → translate →
-  storyboard → continuity → evaluate → finalize`.
-- Serializable `FilmProductionState`, `AsyncSqliteSaver` checkpoints, conditional failure
-  routing, `RetryPolicy`, per-node short-lived DB sessions, persisted `GenerationJob`
-  progress, computed readiness, and persisted `result_payload`.
-- `PipelineOrchestrator` is a thin facade over `run_production_graph`.
-- Persistence/API fixes: Conversation/Message models, SQLite `PRAGMA foreign_keys=ON`,
-  `.scalars().first()` for evaluations/budgets, real stored translations, upload size
-  enforcement, 400 on missing script, env-driven CORS, health metadata, honest demo seed
-  readiness (0, not a fake score).
+### Wave 5 — Verification & docs (prior)
+- LangChain Gemini provider, LangGraph workflow, persistent assistant, deployment docs.
 
-### Wave 4 — FilmGPT assistant
-- Backend `assistant_service.py`: persistent conversations/messages, bounded project
-  context, SSE streaming, regenerate, production-intent confirmation.
-- `api/v1/assistant.py`: CRUD, send, stream, regenerate, and
-  `/api/assistant/actions/production-pack` confirmation endpoint; mounted under `/api`.
-- Frontend `/assistant`: ChatGPT-style layout, history sidebar, project context selector,
-  streaming with stop, copy, regenerate, error/fallback labels, and explicit cost
-  confirmation before running the production pack.
-- `Sidebar`/`Navbar`/metadata updated to FilmGPT.
-- `PipelineModal` no longer simulates progress or success on trigger/poll failures. It
-  stops after 3 consecutive polling failures and reports the real unknown state.
+### Wave 6 — Feature simplification
+- Backend routers mounted: dashboard, projects, scripts, breakdown, budget, pack,
+  assistant, jobs. Removed: continuity, evaluation, export (old), production, rag,
+  storyboard, translations.
+- New services:
+  - `breakdown_service.py` — validates and persists structured scenes; live-mode failures
+    raise `BreakdownError`, demo mode derives scenes from the submitted screenplay.
+  - `budget_service.py` — deterministic INR line items, contingency, low/high tiers,
+    custom confirmed expenses, advisory suggestions.
+  - `pack_service.py` — readiness from persisted screenplay/scenes/budget and assembly.
+- `production_graph.py` reduced to three steps: validate artifacts → assemble data →
+  mark READY.
+- `export_service.py` now emits PDF and JSON only.
+- Schemas pruned to retained features; removed shot/camera/schedule/cast/storyboard/
+  translation/continuity/evaluation/RAG schemas.
+- `scripts.py` and `projects.py` now serve real screenplay and dashboard data.
+- Assistant context and confirmation flow updated to the Final Production Pack.
+- Demo seeder now creates only a project and screenplay (no fake scenes/scores).
 
-### Wave 5 — Verification & docs
-- README rewritten with architecture, setup, configuration, API routes, testing, honest
-  reporting, and limitations.
-- `.env.example` aligned with the default model and documents
-  `LANGGRAPH_CHECKPOINT_DB`. `LANGGRAPH_CHECKPOINT_DB` is now a real settings field so it
-  can be set from `.env`.
-
-## Deployment Status (live as of 2026-12-02)
-- Backend deployed on Render (free tier) at
-  `https://ai-film-production-manager.onrender.com`; `GET /api/health` returns
-  HTTP 200 with `{"status":"healthy", ...}`, `demo_mode:false`,
-  `llm_configured:true`, `assistant_enabled:true`.
-- Backend startup crash fixed: pydantic-settings strict JSON decoding rejected the
-  stored `CORS_ORIGINS` value. Settings now use lenient parsing (JSON array or
-  comma-separated string) and accept env-provided lists without strict JSON decode.
-- Backend env on Render (free tier): `CORS_ORIGINS=["https://frontend-plum-eta-74.vercel.app"]`,
-  `DEMO_MODE=false`, `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-2.5-flash`,
-  `DATABASE_URL=sqlite+aiosqlite:///./film_production.db`,
-  `LANGGRAPH_CHECKPOINT_DB=./film_production.checkpoints.db`,
-  `STORAGE_PATH=./storage`.
-- Frontend deployed on Vercel at `https://frontend-plum-eta-74.vercel.app`; `/assistant`
-  is live and served as a static route; latest production build inlines
-  `NEXT_PUBLIC_API_URL=https://ai-film-production-manager.onrender.com/api`.
-- Deployed smoke checks passed: backend `/api/health`, `/api/assistant/conversations`,
-  `/api/projects` all return HTTP 200.
-
-## Deployment Prep
-- Added `render.yaml` (FastAPI free web service, health check, production env
-  defaults) and `DEPLOY.md` (Vercel + Render runbook).
-- Added `frontend/.env.production.example` and a README deployment section.
-- User selected Render Free (ephemeral data) and browser-guided setup.
+### Frontend
+- `Sidebar.tsx` lists only Dashboard, Projects, FilmGPT Assistant, Screen Breakdown,
+  Budget Estimator, Final Production Pack, and Settings.
+- `app/page.tsx` is a DB-backed portfolio dashboard using `/api/dashboard`.
+- `app/projects/[id]/page.tsx` loads project, dashboard, script, scenes, budget, and
+  readiness, and renders Overview, Scenes (breakdown), Budget, and Final Pack tabs.
+- Deleted obsolete tabs: ScriptTab, CameraTab, ContinuityTab, EvaluationTab,
+  ProductionTab, StoryboardTab, TranslationsTab, and `ui/PipelineModal`.
+- Rewritten `OverviewTab`, `ScenesTab`, `BudgetTab`, `ExportTab`.
+- `Navbar.tsx` no longer injects fake project/demo values.
+- `Settings` is read-only real `/api/health` status.
+- New-project flow no longer inserts a fabricated sample screenplay.
+- Assistant conversation rename added; suggestion copy updated for the 3-step pack.
 
 ## Verification Evidence
-- Backend: `25 passed, 1 skipped` (live Gemini opt-in skipped) with a temp SQLite DB and
-  demo mode.
-- End-to-end demo graph smoke: job reached 100%, readiness computed, `result_payload`
-  persisted, 4 scenes / 16 shots / 6 storyboards / 2 translations.
+- Backend: `26 passed, 1 skipped` (live Gemini opt-in skipped) with temp SQLite and demo
+  mode.
 - Frontend `npx tsc --noEmit`: clean.
-- Frontend `npm run build`: succeeds; `/assistant` is generated as a static route.
-- `npm run lint`: new assistant/pipeline/API/type code is clean. Legacy components still
-  contain pre-existing `any`/escaped-entity warnings and errors unrelated to this work.
+- Frontend `npm run build`: succeeds; routes `/`, `/projects`, `/projects/[id]`,
+  `/projects/new`, `/assistant`, `/settings`.
+- Removed API routes asserted to return `404` in `backend/tests/test_api.py`.
+- Pack workflow reports `current_step == 3`, `total_steps == 3`, `status == ready` for
+  complete projects.
+- Readiness requires screenplay, scenes, budget line items, and reconciled arithmetic.
+
+## Deployment Status (live as of 2026-12-02)
+- Backend deployed on Render (free tier):
+  `https://ai-film-production-manager.onrender.com`.
+- Frontend deployed on Vercel:
+  `https://frontend-plum-eta-74.vercel.app`.
+- Render Free is ephemeral: SQLite data, checkpoints, and uploads reset on restart.
+- Deploy path: push to `main`; Vercel dashboard redeploy triggers email 2FA.
 
 ## Known Issues / Follow-ups
-- Next.js 16.4.0 build emitted a security advisory and recommended `next upgrade
-  --agent=security`; upgrade is pending user approval.
-- SQLite + `AsyncSqliteSaver` is single-node/local only; distributed deployments need a
-  shared checkpointer and external queue.
+- Next.js 16.4.0 build emits a security advisory recommending
+  `next upgrade --agent=security`; upgrade is pending user approval.
+- SQLite + `AsyncSqliteSaver` is single-node/local only.
 - No multi-user auth/RBAC.
 - Assistant is read-only; it cannot mutate project data directly.
-- Legacy frontend lint findings remain in untouched components.
+- Legacy feature tables exist in the database but are no longer exposed by API or UI.
 
 ## Next Action
-1. Review and commit the verified tree, excluding `.env`, databases, archives, and
-   generated artifacts.
-2. Rotate the previously exposed Gemini key out-of-band if it has not been rotated.
-3. Decide whether to run the recommended Next.js security upgrade in a worktree.
-4. Optional: move to Render paid tier with persistent disk for production data.
+1. Commit the verified tree, excluding `.env`, databases, archives, and generated
+   artifacts.
+2. Push to `main` to redeploy.
+3. Rotate the previously exposed Gemini key out-of-band if it has not been rotated.
+4. Decide whether to run the recommended Next.js security upgrade in a worktree.

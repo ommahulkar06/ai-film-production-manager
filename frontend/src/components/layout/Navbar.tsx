@@ -10,12 +10,11 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
-  currentProjectTitle = "The Last Letter",
-  isDemoMode = true
+  currentProjectTitle,
+  isDemoMode
 }) => {
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-800 bg-[#070a11]/90 backdrop-blur-md px-6 py-3.5 flex items-center justify-between">
-      {/* Brand & Project Indicator */}
       <div className="flex items-center space-x-5">
         <Link href="/" className="flex items-center space-x-2.5 group">
           <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/20 group-hover:scale-105 transition-transform">
@@ -42,12 +41,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         )}
       </div>
 
-      {/* Right Controls & Demo Badge */}
       <div className="flex items-center space-x-3">
         {isDemoMode && (
           <div className="flex items-center space-x-1.5 bg-amber-950/40 border border-amber-800/60 px-2.5 py-1 rounded-full text-amber-400 text-xs font-medium">
-            <Sparkles className="h-3.5 w-3.5 animate-pulse" />
-            <span>Demo Mode Active</span>
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Demo Provider</span>
           </div>
         )}
 

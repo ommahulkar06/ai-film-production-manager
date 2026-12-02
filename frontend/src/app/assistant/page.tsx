@@ -8,6 +8,7 @@ import {
   Loader2,
   MessageSquare,
   PanelLeft,
+  Pencil,
   Plus,
   RefreshCw,
   Square,
@@ -29,8 +30,8 @@ import {
 const SUGGESTIONS = [
   "Break down my script into scenes, characters, and production requirements.",
   "Review the budget and suggest realistic cost savings.",
-  "What continuity risks should I check before shooting?",
-  "Run the full production package for this project."
+  "What is still missing before this project is ready for a final production pack?",
+  "Assemble the Final Production Pack from my saved data."
 ];
 
 function nowIso(): string {
@@ -215,6 +216,23 @@ export default function AssistantPage() {
       await api.deleteConversation(conversationId);
       setConversations((prev) => prev.filter((conversation) => conversation.id !== conversationId));
       if (activeConversationId === conversationId) startNewConversation();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const renameConversation = async (conversationId: string, currentTitle: string) => {
+    const nextTitle = window.prompt("Rename conversation", currentTitle)?.trim();
+    if (!nextTitle || nextTitle === currentTitle) return;
+    try {
+      const updated = await api.renameConversation(conversationId, nextTitle);
+      setConversations((prev) =>
+        prev.map((conversation) =>
+          conversation.id === conversationId
+            ? { ...conversation, title: updated.title, updated_at: updated.updated_at }
+            : conversation
+        )
+      );
     } catch (err) {
       setError((err as Error).message);
     }
@@ -440,7 +458,7 @@ export default function AssistantPage() {
 
   return (
     <div className="h-screen flex flex-col bg-[#070a11] text-slate-100 overflow-hidden">
-      <Navbar currentProjectTitle={activeProject?.title} isDemoMode={true} />
+      <Navbar currentProjectTitle={activeProject?.title} />
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <Sidebar />
@@ -488,6 +506,14 @@ export default function AssistantPage() {
                     <span className="mt-0.5 block text-[10px] text-slate-600">
                       {new Date(conversation.updated_at).toLocaleDateString()}
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => renameConversation(conversation.id, conversation.title)}
+                    className="mt-0.5 rounded p-1 text-slate-600 opacity-0 transition-opacity hover:bg-slate-800 hover:text-sky-300 group-hover:opacity-100"
+                    title="Rename conversation"
+                  >
+                    <Pencil className="h-3 w-3" />
                   </button>
                   <button
                     type="button"
@@ -611,8 +637,8 @@ export default function AssistantPage() {
                   <div className="space-y-1.5">
                     <h2 className="text-lg font-semibold text-white">How can FilmGPT help?</h2>
                     <p className="mx-auto max-w-md text-xs leading-relaxed text-slate-400">
-                      Ask about story structure, shot design, scheduling, budgets, continuity, or
-                      multilingual adaptation. Answers use the selected project as live context.
+                      Ask about story structure, scene requirements, budgets, or final pack readiness.
+                      Answers use the selected project as live context.
                     </p>
                   </div>
                   <div className="mx-auto grid max-w-xl gap-2 sm:grid-cols-2">
@@ -657,7 +683,7 @@ export default function AssistantPage() {
                     }
                   }}
                   rows={1}
-                  placeholder="Ask FilmGPT about the script, budget, schedule, or production risks…"
+                  placeholder="Ask FilmGPT about the screenplay, budget, or pack readiness…"
                   className="max-h-[180px] min-h-[38px] flex-1 resize-none bg-transparent px-2 py-2 text-[13px] text-slate-100 placeholder:text-slate-500 outline-none"
                   disabled={sending}
                 />
