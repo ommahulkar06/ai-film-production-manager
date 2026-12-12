@@ -42,7 +42,10 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
     LLM_BASE_URL: str = ""
-    LLM_MODEL: str = "gemini-2.5-flash"
+    LLM_MODEL: str = "gemini-3.8-flash"
+    # Optional secondary model used only when the primary model id is rejected
+    # as invalid/unavailable. Leave blank to disable fallback entirely.
+    LLM_FALLBACK_MODEL: str = "gemini-3.5-flash-lite"
 
     # Fine-Tuned Model Endpoint
     FINETUNED_MODEL_ENABLED: bool = False

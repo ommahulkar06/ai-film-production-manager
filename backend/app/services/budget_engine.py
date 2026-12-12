@@ -1,5 +1,16 @@
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Dict, Any, Tuple
 from app.schemas import BudgetItemSchema, BudgetResponse
+
+TWOPLACES = Decimal("0.01")
+
+
+def _money(value: Any) -> float:
+    """Round a numeric value to two decimal places using decimal arithmetic."""
+    try:
+        return float(Decimal(str(value or 0)).quantize(TWOPLACES, rounding=ROUND_HALF_UP))
+    except Exception:
+        return 0.0
 
 
 class BudgetEngine:
@@ -245,14 +256,26 @@ class BudgetEngine:
             notes="Equipment transit & third party property liability"
         ))
 
-        # Subtotal calculation
-        subtotal = sum(item.total_cost for item in items)
-        contingency_amount = subtotal * (contingency_percentage / 100.0)
-        total_budget = subtotal + contingency_amount
+        # Subtotal calculation (Decimal, two-decimal rounding).
+        for item in items:
+            item.total_cost = _money(item.total_cost)
+        subtotal = sum(
+            (Decimal(str(item.total_cost)) for item in items), Decimal("0.00")
+        ).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+        contingency_amount = (
+            subtotal * Decimal(str(contingency_percentage)) / Decimal("100")
+        ).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+        total_budget = (subtotal + contingency_amount).quantize(
+            TWOPLACES, rounding=ROUND_HALF_UP
+        )
 
         # Low and High budget variance
-        low_budget = total_budget * 0.78  # Guerilla / leaner crew
-        high_budget = total_budget * 1.35  # High-end studio / anamorphic package
+        low_budget = (total_budget * Decimal("0.78")).quantize(
+            TWOPLACES, rounding=ROUND_HALF_UP
+        )  # Guerilla / leaner crew
+        high_budget = (total_budget * Decimal("1.35")).quantize(
+            TWOPLACES, rounding=ROUND_HALF_UP
+        )  # High-end studio / anamorphic package
 
         assumptions = [
             f"Calculated for a total of {shooting_days} principal photography shooting days.",
@@ -266,12 +289,12 @@ class BudgetEngine:
         return {
             "currency": currency,
             "currency_symbol": currency_symbol,
-            "subtotal": round(subtotal, 2),
+            "subtotal": float(subtotal),
             "contingency_percentage": contingency_percentage,
-            "contingency_amount": round(contingency_amount, 2),
-            "total_budget": round(total_budget, 2),
-            "low_budget": round(low_budget, 2),
-            "high_budget": round(high_budget, 2),
+            "contingency_amount": float(contingency_amount),
+            "total_budget": float(total_budget),
+            "low_budget": float(low_budget),
+            "high_budget": float(high_budget),
             "assumptions": assumptions,
             "items": [item.model_dump() for item in items]
         }

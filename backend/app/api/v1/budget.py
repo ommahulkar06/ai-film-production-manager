@@ -20,6 +20,7 @@ from app.services.budget_service import (
     derive_counts,
     get_budget_items,
     get_latest_budget,
+    line_total,
     recalculate_totals,
 )
 
@@ -156,7 +157,7 @@ async def add_budget_item(
         quantity=data.quantity,
         unit=data.unit,
         unit_rate=data.unit_rate,
-        total_cost=round(data.quantity * data.unit_rate, 2),
+        total_cost=line_total(data.quantity, data.unit_rate),
         notes=data.notes,
     )
     db.add(item)

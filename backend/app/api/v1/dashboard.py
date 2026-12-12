@@ -81,7 +81,14 @@ async def get_dashboard(db: AsyncSession = Depends(get_db)):
         for job in jobs
     ]
 
-    llm = get_llm_provider()
+    try:
+        llm = get_llm_provider()
+        model_used = llm.model_name
+        demo_mode = settings.DEMO_MODE or llm.provider_name == "demo"
+    except Exception:
+        model_used = settings.LLM_MODEL or "unconfigured"
+        demo_mode = settings.DEMO_MODE
+
     return GlobalDashboardResponse(
         total_projects=total_projects,
         total_scenes=total_scenes,
@@ -91,6 +98,6 @@ async def get_dashboard(db: AsyncSession = Depends(get_db)):
         draft_projects=draft_projects,
         recent_projects=recent_projects,
         recent_activities=recent_activities,
-        model_used=llm.model_name,
-        demo_mode=settings.DEMO_MODE or llm.provider_name == "demo",
+        model_used=model_used,
+        demo_mode=demo_mode,
     )

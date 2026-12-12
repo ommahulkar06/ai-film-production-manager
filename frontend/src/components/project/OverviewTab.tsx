@@ -21,7 +21,13 @@ interface OverviewTabProps {
   project: Project;
   dashboard: DashboardSummary | null;
   readiness: PackReadiness | null;
+  dashboardLoading?: boolean;
+  readinessLoading?: boolean;
   onSwitchTab: (tab: string) => void;
+}
+
+function LoadingBar({ className = "h-7 w-12" }: { className?: string }) {
+  return <span className={`inline-block animate-pulse rounded bg-slate-800 ${className}`} />;
 }
 
 function money(symbol: string, value: number): string {
@@ -32,6 +38,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   project,
   dashboard,
   readiness,
+  dashboardLoading = false,
+  readinessLoading = false,
   onSwitchTab
 }) => {
   const sceneCount = dashboard?.scene_count ?? 0;
@@ -94,37 +102,50 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             <span>Scenes</span>
             <Clapperboard className="h-4 w-4 text-sky-400" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-white">{sceneCount}</p>
+          <p className="mt-2 text-2xl font-bold text-white">
+            {dashboardLoading ? <LoadingBar /> : sceneCount}
+          </p>
         </div>
         <div className="rounded-xl border border-slate-800/80 bg-slate-900/70 p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-400">
             <span>Characters</span>
             <Users className="h-4 w-4 text-indigo-400" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-white">{characterCount}</p>
+          <p className="mt-2 text-2xl font-bold text-white">
+            {dashboardLoading ? <LoadingBar /> : characterCount}
+          </p>
         </div>
         <div className="rounded-xl border border-slate-800/80 bg-slate-900/70 p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-400">
             <span>Locations</span>
             <MapPin className="h-4 w-4 text-emerald-400" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-white">{locationCount}</p>
+          <p className="mt-2 text-2xl font-bold text-white">
+            {dashboardLoading ? <LoadingBar /> : locationCount}
+          </p>
         </div>
         <div className="rounded-xl border border-slate-800/80 bg-slate-900/70 p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-400">
             <span>Budget</span>
             <DollarSign className="h-4 w-4 text-emerald-400" />
           </div>
-          <p className="mt-2 text-lg font-bold text-emerald-400">{money(symbol, budgetTotal)}</p>
+          <p className="mt-2 text-lg font-bold text-emerald-400">
+            {dashboardLoading ? <LoadingBar className="h-6 w-20" /> : money(symbol, budgetTotal)}
+          </p>
         </div>
         <div className="rounded-xl border border-slate-800/80 bg-slate-900/70 p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-400">
             <span>Readiness</span>
             <CheckCircle2 className="h-4 w-4 text-sky-400" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-sky-400">{readinessValue.toFixed(0)}%</p>
+          <p className="mt-2 text-2xl font-bold text-sky-400">
+            {dashboardLoading ? <LoadingBar /> : `${readinessValue.toFixed(0)}%`}
+          </p>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-            <div className="h-full rounded-full bg-sky-400" style={{ width: `${Math.min(100, readinessValue)}%` }} />
+            <div
+              className="h-full rounded-full bg-sky-400"
+              style={{ width: `${dashboardLoading ? 0 : Math.min(100, readinessValue)}%` }}
+            />
           </div>
         </div>
         <div className="rounded-xl border border-slate-800/80 bg-slate-900/70 p-4">
@@ -133,7 +154,13 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             <PackageCheck className="h-4 w-4 text-amber-400" />
           </div>
           <p className={`mt-2 text-lg font-bold ${readiness?.ready ? "text-emerald-400" : "text-amber-400"}`}>
-            {readiness ? (readiness.ready ? "Ready" : "Incomplete") : "Unknown"}
+            {readinessLoading && !readiness ? (
+              <LoadingBar className="h-6 w-20" />
+            ) : readiness ? (
+              readiness.ready ? "Ready" : "Incomplete"
+            ) : (
+              "Unknown"
+            )}
           </p>
           {readiness && !readiness.ready && (
             <p className="mt-1 text-[10px] text-slate-400">{readiness.missing.length} step(s) missing</p>
@@ -178,7 +205,16 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         </div>
 
         <div className="grid gap-3 p-4 md:grid-cols-2">
-          {steps.length === 0 ? (
+          {readinessLoading && steps.length === 0 ? (
+            <>
+              {[0, 1].map((index) => (
+                <div key={index} className="space-y-2 rounded-lg border border-slate-800 p-3">
+                  <LoadingBar className="h-3.5 w-40" />
+                  <LoadingBar className="h-3 w-full" />
+                </div>
+              ))}
+            </>
+          ) : steps.length === 0 ? (
             <p className="text-xs text-slate-400">Readiness has not been calculated.</p>
           ) : (
             steps.map((step) => (
@@ -190,11 +226,21 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                     : "border-amber-900/50 bg-amber-950/20"
                 }`}
               >
-                <div className="space-y-0.5">
+                <div className="space-y-1">
                   <p className={`text-xs font-semibold ${step.complete ? "text-emerald-300" : "text-amber-300"}`}>
                     {step.label}
                   </p>
                   <p className="text-[11px] text-slate-400">{step.detail}</p>
+                  {!step.complete && step.action_tab && (
+                    <button
+                      type="button"
+                      onClick={() => onSwitchTab(step.action_tab as string)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-400 hover:text-sky-300"
+                    >
+                      Fix in {step.action_tab === "budget" ? "Budget" : "Breakdown"}
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  )}
                 </div>
                 {step.complete ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />

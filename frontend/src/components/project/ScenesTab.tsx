@@ -30,6 +30,7 @@ interface ScenesTabProps {
   projectId: string;
   script: Script | null;
   scenes: Scene[];
+  loading?: boolean;
   onScriptChanged: (script: Script) => void;
   onScenesChanged: (scenes: Scene[]) => void;
   onDataChanged: () => Promise<void> | void;
@@ -113,6 +114,7 @@ export const ScenesTab: React.FC<ScenesTabProps> = ({
   projectId,
   script,
   scenes,
+  loading = false,
   onScriptChanged,
   onScenesChanged,
   onDataChanged
@@ -126,7 +128,12 @@ export const ScenesTab: React.FC<ScenesTabProps> = ({
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [modelInfo, setModelInfo] = useState<{ model: string; provider: string; demo: boolean } | null>(null);
+  const [modelInfo, setModelInfo] = useState<{
+    model: string;
+    provider: string;
+    demo: boolean;
+    usedFallback: boolean;
+  } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [savingScene, setSavingScene] = useState(false);
@@ -198,7 +205,8 @@ export const ScenesTab: React.FC<ScenesTabProps> = ({
       setModelInfo({
         model: result.model_used,
         provider: result.provider,
-        demo: result.demo_mode
+        demo: result.demo_mode,
+        usedFallback: Boolean(result.used_fallback)
       });
       setNotice(
         `Breakdown saved: ${result.scene_count} scenes, ${result.character_count} characters, ${result.location_count} locations.`
@@ -282,7 +290,7 @@ export const ScenesTab: React.FC<ScenesTabProps> = ({
           <button
             type="button"
             onClick={handleRun}
-            disabled={!script || !script.raw_content.trim() || running}
+            disabled={loading || !script || !script.raw_content.trim() || running}
             className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
@@ -304,7 +312,14 @@ export const ScenesTab: React.FC<ScenesTabProps> = ({
         </div>
       )}
 
-      {(showScriptEditor || !script) && (
+      {loading && !script && (
+        <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="h-3.5 w-40 animate-pulse rounded bg-slate-800" />
+          <div className="h-24 w-full animate-pulse rounded-lg bg-slate-800/60" />
+        </div>
+      )}
+
+      {(showScriptEditor || !script) && !loading && (
         <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
           <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>
@@ -367,7 +382,11 @@ export const ScenesTab: React.FC<ScenesTabProps> = ({
           </h2>
           <p className="text-[11px] text-slate-400">
             {modelInfo
-              ? `Generated with ${modelInfo.model} (${modelInfo.provider}${modelInfo.demo ? ", demo" : ""})`
+              ? `Generated with ${modelInfo.model} (${modelInfo.provider}${
+                  modelInfo.demo ? ", demo" : ""
+                }${modelInfo.usedFallback ? ", fallback used" : ""})`
+              : loading
+              ? "Loading the saved screenplay and scenes…"
               : script
               ? "Run the breakdown to generate or refresh scenes."
               : "Save a screenplay first."}
@@ -402,7 +421,17 @@ export const ScenesTab: React.FC<ScenesTabProps> = ({
       </div>
 
       <div className="space-y-4">
-        {scenes.length === 0 ? (
+        {loading && scenes.length === 0 ? (
+          <>
+            {[0, 1].map((index) => (
+              <div key={index} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+                <div className="h-4 w-48 animate-pulse rounded bg-slate-800" />
+                <div className="h-3 w-full animate-pulse rounded bg-slate-800/60" />
+                <div className="h-16 w-full animate-pulse rounded bg-slate-800/40" />
+              </div>
+            ))}
+          </>
+        ) : scenes.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-800 p-12 text-center text-slate-400">
             <Clapperboard className="mx-auto mb-2 h-8 w-8 text-slate-600" />
             <p className="text-sm">No scenes saved yet.</p>

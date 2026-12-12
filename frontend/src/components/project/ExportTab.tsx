@@ -20,6 +20,8 @@ import { api } from "@/lib/api";
 interface ExportTabProps {
   projectId: string;
   readiness: PackReadiness | null;
+  loading?: boolean;
+  onSwitchTab: (tab: string) => void;
   onRefresh: () => Promise<void> | void;
 }
 
@@ -29,6 +31,8 @@ const MAX_POLLS = 80;
 export const ExportTab: React.FC<ExportTabProps> = ({
   projectId,
   readiness,
+  loading = false,
+  onSwitchTab,
   onRefresh
 }) => {
   const [job, setJob] = useState<GenerationJob | null>(null);
@@ -160,6 +164,8 @@ export const ExportTab: React.FC<ExportTabProps> = ({
               <p className="text-[11px] text-slate-400">
                 {ready
                   ? "All required artifacts are saved and reconciled."
+                  : loading
+                  ? "Checking the saved screenplay, scenes, and budget…"
                   : readiness
                   ? `Missing: ${readiness.missing.join(", ")}`
                   : "Readiness has not been loaded yet."}
@@ -216,7 +222,18 @@ export const ExportTab: React.FC<ExportTabProps> = ({
         </div>
         <div className="grid gap-3 p-4 md:grid-cols-2">
           {!readiness ? (
-            <p className="text-xs text-slate-400">Readiness has not been calculated.</p>
+            loading ? (
+              <>
+                {[0, 1].map((index) => (
+                  <div key={index} className="space-y-2 rounded-lg border border-slate-800 p-3">
+                    <div className="h-3.5 w-40 animate-pulse rounded bg-slate-800" />
+                    <div className="h-3 w-full animate-pulse rounded bg-slate-800/60" />
+                  </div>
+                ))}
+              </>
+            ) : (
+              <p className="text-xs text-slate-400">Readiness has not been calculated.</p>
+            )
           ) : (
             readiness.steps.map((step) => (
               <div
@@ -227,11 +244,21 @@ export const ExportTab: React.FC<ExportTabProps> = ({
                     : "border-amber-900/50 bg-amber-950/20"
                 }`}
               >
-                <div className="space-y-0.5">
+                <div className="space-y-1">
                   <p className={`text-xs font-semibold ${step.complete ? "text-emerald-300" : "text-amber-300"}`}>
                     {step.label}
                   </p>
                   <p className="text-[11px] text-slate-400">{step.detail}</p>
+                  {!step.complete && step.action_tab && (
+                    <button
+                      type="button"
+                      onClick={() => onSwitchTab(step.action_tab as string)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-400 hover:text-sky-300"
+                    >
+                      Open {step.action_tab === "budget" ? "Budget" : "Breakdown"}
+                      <span aria-hidden="true">→</span>
+                    </button>
+                  )}
                 </div>
                 {step.complete ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />

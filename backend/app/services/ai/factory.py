@@ -30,7 +30,10 @@ def get_llm_provider() -> LLMProvider:
     """
     if settings.FINETUNED_MODEL_ENABLED and settings.FINETUNED_MODEL_BASE_URL:
         return FineTunedLLMProvider()
-    if settings.DEMO_MODE or not settings.LLM_API_KEY:
+    # Explicit demo mode is the only path that silently returns demo output.
+    # A missing key in live mode must surface as a configuration error instead
+    # of quietly producing sample text.
+    if settings.DEMO_MODE:
         return DemoLLMProvider()
 
     provider = settings.LLM_PROVIDER.strip().lower()

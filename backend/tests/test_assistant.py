@@ -4,6 +4,56 @@ import pytest
 from starlette.testclient import TestClient
 
 from app.main import app
+from app.services.ai.base import LLMStreamChunk, LLMTextResult
+from app.services.ai.errors import LLMAuthenticationError
+
+
+class _MockAssistantLLM:
+    model_name = "gemini-3.8-flash"
+    provider_name = "gemini"
+
+    def __init__(self) -> None:
+        self.text_calls = 0
+        self.stream_calls = 0
+
+    async def generate_text_result(self, *args, **kwargs):
+        self.text_calls += 1
+        return LLMTextResult(
+            text="Mocked assistant answer.",
+            model=self.model_name,
+            provider=self.provider_name,
+            used_fallback=False,
+        )
+
+    async def stream_text(self, *args, **kwargs):
+        self.stream_calls += 1
+        yield LLMStreamChunk(
+            text="Mocked ",
+            model=self.model_name,
+            provider=self.provider_name,
+        )
+        yield LLMStreamChunk(
+            text="stream.",
+            model=self.model_name,
+            provider=self.provider_name,
+        )
+        yield LLMStreamChunk(
+            model=self.model_name,
+            provider=self.provider_name,
+            done=True,
+        )
+
+
+class _FailingAssistantLLM:
+    model_name = "gemini-3.8-flash"
+    provider_name = "gemini"
+
+    async def generate_text_result(self, *args, **kwargs):
+        raise LLMAuthenticationError(
+            "Gemini rejected the API credentials. Check GEMINI_API_KEY.",
+            status_code=401,
+            provider_detail="401 API key not valid",
+        )
 
 
 @pytest.fixture(scope="module")
@@ -117,6 +167,61 @@ def test_streaming_message_emits_sse_and_persists(client, project_id):
 
     history = client.get(f"/api/assistant/conversations/{cid}")
     assert len(history.json()["messages"]) == 2
+
+
+def test_mocked_text_and_stream_paths_record_real_model(client, project_id, monkeypatch):
+    fake = _MockAssistantLLM()
+    monkeypatch.setattr("app.services.assistant_service.get_llm_provider", lambda: fake)
+    cid = _create_conversation(client, project_id)["id"]
+
+    text_res = client.post(
+        f"/api/assistant/conversations/{cid}/messages",
+        json={"content": "How should I block scene one?", "project_id": project_id},
+    )
+    assert text_res.status_code == 200
+    assistant = text_res.json()["assistant_message"]
+    assert assistant["content"] == "Mocked assistant answer."
+    assert assistant["model_used"] == "gemini-3.8-flash"
+    assert assistant["provider"] == "gemini"
+    assert fake.text_calls == 1
+
+    stream_res = client.post(
+        f"/api/assistant/conversations/{cid}/messages/stream",
+        json={"content": "Give me two lighting options.", "project_id": project_id},
+    )
+    assert stream_res.status_code == 200
+    events = [
+        json.loads(line[len("data: "):])
+        for line in stream_res.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    chunks = "".join(event["text"] for event in events if event["type"] == "chunk")
+    assert chunks == "Mocked stream."
+    done = [event for event in events if event["type"] == "done"][-1]["message"]
+    assert done["content"] == "Mocked stream."
+    assert done["model_used"] == "gemini-3.8-flash"
+    assert fake.stream_calls == 1
+
+
+def test_assistant_surfaces_sanitized_provider_error(client, project_id, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.assistant_service.get_llm_provider",
+        lambda: _FailingAssistantLLM(),
+    )
+    cid = _create_conversation(client, project_id)["id"]
+
+    res = client.post(
+        f"/api/assistant/conversations/{cid}/messages",
+        json={"content": "Draft a shot list.", "project_id": project_id},
+    )
+    assert res.status_code == 502
+    assert "authentication" in res.json()["detail"].lower()
+
+    history = client.get(f"/api/assistant/conversations/{cid}")
+    assistant = history.json()["messages"][-1]
+    assert assistant["status"] == "failed"
+    assert assistant["metadata_info"]["error_category"] == "authentication"
+    assert "401" in assistant["metadata_info"]["error_detail"]
 
 
 def test_production_intent_requires_confirmation(client, project_id):

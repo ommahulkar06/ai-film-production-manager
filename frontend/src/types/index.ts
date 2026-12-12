@@ -92,6 +92,7 @@ export interface BreakdownResult {
   model_used: string;
   provider: string;
   demo_mode: boolean;
+  used_fallback: boolean;
   scenes: Scene[];
 }
 
@@ -200,6 +201,7 @@ export interface PackStep {
   label: string;
   complete: boolean;
   detail: string;
+  action_tab?: string | null;
 }
 
 export interface PackReadiness {
@@ -231,6 +233,7 @@ export interface HealthStatus {
   demo_mode: boolean;
   llm_provider: string;
   llm_model: string;
+  llm_fallback_model?: string;
   llm_configured: boolean;
   assistant_enabled: boolean;
 }

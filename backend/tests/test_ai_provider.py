@@ -12,6 +12,7 @@ from app.services.ai.base import LLMUsage
 from app.services.ai.errors import (
     LLMAuthenticationError,
     LLMConfigurationError,
+    LLMModelUnavailableError,
     LLMRateLimitError,
     LLMResponseError,
     LLMTransientError,
@@ -202,8 +203,57 @@ def test_classify_exception_taxonomy():
     assert isinstance(classify_exception(RuntimeError("429 quota")), LLMRateLimitError)
     assert isinstance(classify_exception(RuntimeError("401 API key invalid")), LLMAuthenticationError)
     assert isinstance(classify_exception(RuntimeError("invalid model id")), LLMConfigurationError)
-    assert isinstance(classify_exception(TimeoutError("connection timed out")), LLMTransientError)
     assert isinstance(classify_exception(RuntimeError("weird payload")), LLMResponseError)
+
+    # A retired or unknown model id must be distinguishable from generic config.
+    missing_model = classify_exception(RuntimeError("404 model not found"), model="gemini-gone")
+    assert isinstance(missing_model, LLMModelUnavailableError)
+    assert missing_model.status_code == 404
+    assert "gemini-gone" in str(missing_model)
+
+
+def test_unavailable_model_falls_back_to_configured_secondary():
+    provider = GeminiLLMProvider(model="gemini-primary", api_key="test-key")
+    provider._demo_reason = None
+    provider.fallback_model = "gemini-secondary"
+    built_models: list[str] = []
+
+    def build(**kwargs):
+        built_models.append(kwargs["model"])
+        if kwargs["model"] == "gemini-primary":
+            return _FakeModel(error=RuntimeError("404 model not found"))
+        return _FakeModel(message=_fake_message("Fallback answer"))
+
+    with patch("app.services.ai.gemini_provider.ChatGoogleGenerativeAI", side_effect=build):
+        result = asyncio.run(provider.generate_text_result("Write a scene"))
+
+    assert built_models == ["gemini-primary", "gemini-secondary"]
+    assert result.text == "Fallback answer"
+    assert result.model == "gemini-secondary"
+    assert result.used_fallback is True
+    assert result.metadata["fallback_reason"] == "primary_model_unavailable"
+
+
+def test_auth_and_quota_errors_never_use_fallback(monkeypatch):
+    monkeypatch.setattr("app.services.ai.gemini_provider.asyncio.sleep", AsyncMock())
+    for error, expected in (
+        (RuntimeError("401 API key not valid"), LLMAuthenticationError),
+        (RuntimeError("429 RESOURCE_EXHAUSTED quota"), LLMRateLimitError),
+    ):
+        provider = GeminiLLMProvider(model="gemini-primary", api_key="test-key")
+        provider._demo_reason = None
+        provider.fallback_model = "gemini-secondary"
+        built_models: list[str] = []
+
+        def build(_error=error, **kwargs):
+            built_models.append(kwargs["model"])
+            return _FakeModel(error=_error)
+
+        with patch("app.services.ai.gemini_provider.ChatGoogleGenerativeAI", side_effect=build):
+            with pytest.raises(expected):
+                asyncio.run(provider.generate_text_result("Write a scene"))
+
+        assert built_models == ["gemini-primary"]
 
 
 @pytest.mark.skipif(

@@ -32,6 +32,7 @@ class FilmProductionState(TypedDict, total=False):
     job_id: str
     project_title: str
     readiness: Dict[str, Any]
+    package: Dict[str, Any]
     result_payload: Dict[str, Any]
     current_step: int
     progress: int
@@ -95,7 +96,10 @@ def _progress(step: int, progress: int, message: str) -> Dict[str, Any]:
 
 
 async def validate_node(state: FilmProductionState) -> Dict[str, Any]:
-    message = "Step 1/3 - Validating saved screenplay, breakdown, and budget"
+    message = (
+        "Step 1/3 - Validating the screenplay, non-empty scenes, budget line "
+        "items, and budget arithmetic"
+    )
     async with AsyncSessionLocal() as db:
         readiness = await compute_readiness(db, state["project_id"])
         if not readiness["ready"]:
@@ -120,7 +124,7 @@ async def validate_node(state: FilmProductionState) -> Dict[str, Any]:
 
 
 async def assemble_node(state: FilmProductionState) -> Dict[str, Any]:
-    message = "Step 2/3 - Assembling the production dossier from saved data"
+    message = "Step 2/3 - Assembling and persisting the production dossier"
     async with AsyncSessionLocal() as db:
         data = await assemble_pack_data(db, state["project_id"])
         await _update_job(db, state.get("job_id"), step=2, progress=70, message=message)
@@ -137,13 +141,27 @@ async def assemble_node(state: FilmProductionState) -> Dict[str, Any]:
         "demo_mode": data["demo_mode"],
         "generated_at": data["generated_at"],
     }
-    return {"result_payload": payload, **_progress(2, 70, message)}
+    return {
+        "package": data,
+        "result_payload": payload,
+        **_progress(2, 70, message),
+    }
 
 
 async def finalize_node(state: FilmProductionState) -> Dict[str, Any]:
     message = "Step 3/3 - Marking the project READY"
+    readiness = state.get("readiness") or {}
+    if not readiness.get("ready"):
+        missing = ", ".join(readiness.get("missing") or ["required artifacts"])
+        raise ValueError(f"Refusing to mark READY. Missing: {missing}")
+
     payload = dict(state.get("result_payload", {}))
+    package = state.get("package") or {}
+    if not payload or not package:
+        raise ValueError("Refusing to mark READY: the dossier was not assembled.")
     payload["status"] = "ready"
+    payload["package"] = package
+    payload["package_persisted"] = True
 
     async with AsyncSessionLocal() as db:
         project = (

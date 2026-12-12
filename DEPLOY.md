@@ -46,7 +46,8 @@ Render creates a free web service `filmgpt-api` from `backend/`.
 ENVIRONMENT=production
 DEMO_MODE=false
 LLM_PROVIDER=gemini
-LLM_MODEL=gemini-2.5-flash
+LLM_MODEL=gemini-3.8-flash
+LLM_FALLBACK_MODEL=gemini-3.5-flash-lite
 DATABASE_URL=sqlite+aiosqlite:///./film_production.db
 LANGGRAPH_CHECKPOINT_DB=./film_production.checkpoints.db
 STORAGE_PATH=./storage
@@ -73,7 +74,8 @@ Environment variables:
 ENVIRONMENT=production
 DEMO_MODE=false
 LLM_PROVIDER=gemini
-LLM_MODEL=gemini-2.5-flash
+LLM_MODEL=gemini-3.8-flash
+LLM_FALLBACK_MODEL=gemini-3.5-flash-lite
 GEMINI_API_KEY=<set in dashboard only>
 DATABASE_URL=sqlite+aiosqlite:///./film_production.db
 LANGGRAPH_CHECKPOINT_DB=./film_production.checkpoints.db
@@ -120,10 +122,10 @@ Vercel builds with `next build` and serves `/assistant` as part of the app.
 
 ## 4. Lock down CORS
 
-Copy the production Vercel URL, then update Render:
+Copy the production Vercel URL, then update Render. The current production value is:
 
 ```text
-CORS_ORIGINS=["https://YOUR-VERCEL-APP.vercel.app"]
+CORS_ORIGINS=["https://frontend-plum-eta-74.vercel.app"]
 ```
 
 Use a JSON array. Add preview/custom domains as extra entries only if needed:
@@ -139,14 +141,27 @@ cause of browser-side API failures.
 
 ## 5. Smoke test the deployed app
 
-1. Open `https://YOUR-VERCEL-APP.vercel.app`.
-2. Open `/assistant` and send a short question.
-3. Confirm the reply is real (not labeled “Demo fallback”).
-4. Create/select a project with a script.
-5. Run the production pack and confirm the cost prompt.
-6. Verify **Job progress** reaches completion and the project page updates.
-7. Refresh the assistant and confirm conversation history persists.
-8. Restart the Render service and note that free-tier data is reset.
+1. Open `https://frontend-plum-eta-74.vercel.app`.
+2. Check `https://ai-film-production-manager.onrender.com/api/health` and confirm
+   `demo_mode: false`, `llm_model: gemini-3.8-flash`, and the expected fallback model.
+3. From `backend/`, run one live diagnostic (loads the key from the environment and
+   never prints it):
+
+   ```bash
+   python scripts/test_gemini_connection.py --live
+   ```
+
+4. Open `/assistant` and send a short question. Confirm a real answer or a specific,
+   sanitized provider error — never silent demo text.
+5. Create/select a project with a script.
+6. Run Screen Breakdown and confirm scenes are persisted; an empty model response must
+   leave the previous breakdown intact.
+7. Calculate the budget, add and delete a custom expense, and confirm totals recalculate.
+8. Open Final Production Pack, confirm every missing prerequisite is named with a link
+   to Breakdown or Budget, then run the pack.
+9. Verify **Job progress** reaches completion and the project page updates.
+10. Refresh the assistant and confirm conversation history persists.
+11. Restart the Render service and note that free-tier data is reset.
 
 ---
 
@@ -158,7 +173,8 @@ cause of browser-side API failures.
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Yes for live AI | Gemini credential; never commit it |
 | `LLM_PROVIDER` | Yes | `gemini` |
-| `LLM_MODEL` | Yes | e.g. `gemini-2.5-flash` |
+| `LLM_MODEL` | Yes | Primary model, default `gemini-3.8-flash` |
+| `LLM_FALLBACK_MODEL` | No | Used only when the primary model id is invalid/unavailable; default `gemini-3.5-flash-lite` |
 | `DEMO_MODE` | Yes | `false` for live AI |
 | `DATABASE_URL` | Yes | SQLite path (`./film_production.db` on free tier) |
 | `LANGGRAPH_CHECKPOINT_DB` | Yes | Checkpoint path (`./film_production.checkpoints.db`) |

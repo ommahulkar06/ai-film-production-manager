@@ -45,6 +45,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
     action?: string;
     project_id?: string;
     error_category?: string;
+    error_detail?: string;
+    fallback_reason?: string;
   };
 
   const isUser = message.role === "user";
@@ -101,7 +103,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
           {message.model_used && <span className="normal-case tracking-normal text-slate-500">{message.model_used}</span>}
           {message.used_fallback && (
             <span className="rounded border border-amber-800/60 bg-amber-950/40 px-1.5 py-0.5 text-[9px] text-amber-400">
-              Demo fallback
+              {message.provider === "demo" ? "Demo model" : "Fallback model"}
             </span>
           )}
           {message.status === "failed" && (
@@ -129,9 +131,13 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
           {metadata.error_category && (
             <div className="mt-3 flex items-start space-x-2 rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-[11px] text-rose-300">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                Provider error category: {metadata.error_category}. No answer was invented.
-              </span>
+              <div className="space-y-1">
+                <p className="font-semibold">Provider error: {metadata.error_category}</p>
+                {metadata.error_detail && (
+                  <p className="break-words text-rose-200/80">{metadata.error_detail}</p>
+                )}
+                <p className="text-rose-200/70">No answer was invented.</p>
+              </div>
             </div>
           )}
         </div>

@@ -23,6 +23,7 @@ import { api } from "@/lib/api";
 interface BudgetTabProps {
   projectId: string;
   budget: Budget | null;
+  loading?: boolean;
   onBudgetChanged: (budget: Budget) => void;
   onDataChanged: () => Promise<void> | void;
 }
@@ -40,6 +41,7 @@ function money(symbol: string, value: number): string {
 export const BudgetTab: React.FC<BudgetTabProps> = ({
   projectId,
   budget,
+  loading = false,
   onBudgetChanged,
   onDataChanged
 }) => {
@@ -168,6 +170,23 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
       setLoadingSuggestions(false);
     }
   };
+
+  if (loading && !budget) {
+    return (
+      <div className="space-y-4">
+        <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+          <div className="h-4 w-44 animate-pulse rounded bg-slate-800" />
+          <div className="h-3 w-80 animate-pulse rounded bg-slate-800/60" />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((index) => (
+            <div key={index} className="h-20 animate-pulse rounded-xl border border-slate-800 bg-slate-900/50" />
+          ))}
+        </div>
+        <div className="h-48 animate-pulse rounded-xl border border-slate-800 bg-slate-900/50" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

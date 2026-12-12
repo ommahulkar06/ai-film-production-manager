@@ -45,6 +45,7 @@ async def run_breakdown(project_id: str, db: AsyncSession = Depends(get_db)):
         model_used=summary["model_used"],
         provider=summary["provider"],
         demo_mode=summary["demo_mode"],
+        used_fallback=summary.get("used_fallback", False),
         scenes=[SceneResponse.model_validate(scene) for scene in scenes],
     )
 

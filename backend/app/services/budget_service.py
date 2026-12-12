@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import desc, func, select
@@ -12,6 +13,20 @@ from app.schemas import BudgetSuggestion, BudgetSuggestionList
 from app.services.ai.errors import LLMError
 from app.services.ai.factory import get_llm_provider
 from app.services.budget_engine import BudgetEngine
+
+TWOPLACES = Decimal("0.01")
+
+
+def _money(value: Any) -> Decimal:
+    try:
+        return Decimal(str(value or 0)).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+    except Exception:
+        return Decimal("0.00")
+
+
+def line_total(quantity: float, unit_rate: float) -> float:
+    """Two-decimal line total used by every custom expense."""
+    return float((_money(quantity) * _money(unit_rate)).quantize(TWOPLACES, rounding=ROUND_HALF_UP))
 
 
 class BudgetSuggestionError(Exception):
@@ -44,13 +59,17 @@ async def get_budget_items(db: AsyncSession, budget: Budget) -> List[BudgetItem]
 
 def recalculate_totals(budget: Budget, items: List[BudgetItem]) -> None:
     """Single source of truth for every persisted budget total (INR)."""
-    subtotal = sum((item.total_cost or 0.0) for item in items)
-    contingency = subtotal * ((budget.contingency_percentage or 0.0) / 100.0)
-    budget.subtotal = round(subtotal, 2)
-    budget.contingency_amount = round(contingency, 2)
-    budget.total_budget = round(subtotal + contingency, 2)
-    budget.low_budget = round(budget.total_budget * 0.78, 2)
-    budget.high_budget = round(budget.total_budget * 1.35, 2)
+    subtotal = sum((_money(item.total_cost) for item in items), Decimal("0.00"))
+    subtotal = subtotal.quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+    contingency = (
+        subtotal * _money(budget.contingency_percentage) / Decimal("100")
+    ).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+    total = (subtotal + contingency).quantize(TWOPLACES, rounding=ROUND_HALF_UP)
+    budget.subtotal = float(subtotal)
+    budget.contingency_amount = float(contingency)
+    budget.total_budget = float(total)
+    budget.low_budget = float((total * Decimal("0.78")).quantize(TWOPLACES, rounding=ROUND_HALF_UP))
+    budget.high_budget = float((total * Decimal("1.35")).quantize(TWOPLACES, rounding=ROUND_HALF_UP))
 
 
 async def derive_counts(db: AsyncSession, project_id: str) -> Dict[str, int]:
@@ -145,7 +164,7 @@ Return 3-5 suggestions. Each suggestion must have a short title, a concrete deta
 and an optional estimated_savings string in INR.
 """
     try:
-        raw = await llm.generate_structured(
+        result = await llm.generate_structured_result(
             prompt,
             system_prompt=(
                 "You are a pragmatic film line producer. Return only structured JSON. "
@@ -154,10 +173,10 @@ and an optional estimated_savings string in INR.
             schema_name="BudgetSuggestionList",
             schema=BudgetSuggestionList,
         )
-        parsed = BudgetSuggestionList.model_validate(raw)
+        parsed = BudgetSuggestionList.model_validate(result.data)
     except LLMError as err:
         raise BudgetSuggestionError(
-            f"AI budget suggestions failed ({err.category}). No suggestions were invented."
+            f"AI budget suggestions failed ({err.category}): {err}. No suggestions were invented."
         ) from err
     except Exception as err:
         raise BudgetSuggestionError(
@@ -166,8 +185,8 @@ and an optional estimated_savings string in INR.
 
     return {
         "suggestions": parsed.suggestions,
-        "model_used": llm.model_name,
-        "provider": llm.provider_name,
+        "model_used": result.model,
+        "provider": result.provider,
         "demo_mode": False,
     }
 

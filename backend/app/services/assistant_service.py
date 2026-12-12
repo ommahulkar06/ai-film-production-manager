@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Budget, Character, Conversation, Message, Project, Scene, Script
 from app.services.ai.base import LLMStreamChunk, LLMTextResult
-from app.services.ai.errors import LLMError
+from app.services.ai.errors import LLMError, safe_http_status
 from app.services.ai.factory import get_llm_provider
 
 logger = logging.getLogger(__name__)
@@ -64,6 +64,14 @@ def _trim(text: str, limit: int = MAX_MESSAGE_CHARS) -> str:
     if len(text) <= limit:
         return text
     return text[: limit - 1] + "…"
+
+
+def _error_metadata(error: LLMError) -> Dict[str, Any]:
+    detail = (error.provider_detail or str(error) or error.category).strip()
+    return {
+        "error_category": error.category,
+        "error_detail": detail[:400],
+    }
 
 
 class AssistantService:
@@ -294,13 +302,19 @@ Assistant:"""
             assistant_message = await self._persist_assistant_message(
                 db,
                 conversation,
-                content=f"I could not reach the language model ({err.category}). No answer was invented.",
+                content=(
+                    f"I could not reach the language model ({err.category}). {err} "
+                    "No answer was invented."
+                ),
                 model=self.llm.model_name,
                 provider=self.llm.provider_name,
                 status="failed",
-                metadata={"error_category": err.category},
+                metadata=_error_metadata(err),
             )
-            raise AssistantError(f"LLM call failed: {err.category}", status_code=502)
+            raise AssistantError(
+                f"LLM call failed ({err.category}): {err}",
+                status_code=safe_http_status(err),
+            ) from err
 
         assistant_message = await self._persist_assistant_message(
             db,
@@ -375,7 +389,10 @@ Assistant:"""
         except LLMError as err:
             logger.warning("Assistant stream failed (%s): %s", err.category, err)
             partial = "".join(chunks).strip()
-            content_text = partial or f"I could not reach the language model ({err.category}). No answer was invented."
+            content_text = partial or (
+                f"I could not reach the language model ({err.category}). {err} "
+                "No answer was invented."
+            )
             assistant_message = await self._persist_assistant_message(
                 db,
                 conversation,
@@ -385,9 +402,9 @@ Assistant:"""
                 used_fallback=used_fallback,
                 usage=usage,
                 status="failed" if not partial else "completed",
-                metadata={"error_category": err.category, "partial": bool(partial)},
+                metadata={**_error_metadata(err), "partial": bool(partial)},
             )
-            yield {"type": "error", "message": err.category}
+            yield {"type": "error", "message": f"{err.category}: {err}"}
             yield {"type": "done", "message": _message_payload(assistant_message), "user_message": _message_payload(user_message)}
             return
 
@@ -438,7 +455,10 @@ Assistant:"""
                 temperature=0.6,
             )
         except LLMError as err:
-            raise AssistantError(f"LLM call failed: {err.category}", status_code=502) from err
+            raise AssistantError(
+                f"LLM call failed ({err.category}): {err}",
+                status_code=safe_http_status(err),
+            ) from err
 
         assistant_message = await self._persist_assistant_message(
             db,

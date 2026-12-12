@@ -49,14 +49,20 @@ async def _require_project(db: AsyncSession, project_id: str) -> Project:
 async def get_pack_readiness(project_id: str, db: AsyncSession = Depends(get_db)):
     await _require_project(db, project_id)
     readiness = await compute_readiness(db, project_id)
-    llm = get_llm_provider()
+    try:
+        llm = get_llm_provider()
+        model_used = llm.model_name
+        demo_mode = settings.DEMO_MODE or llm.provider_name == "demo"
+    except Exception:
+        model_used = settings.LLM_MODEL or "unconfigured"
+        demo_mode = settings.DEMO_MODE
     return PackReadinessResponse(
         project_id=project_id,
         ready=readiness["ready"],
         steps=[PackStepStatus(**step) for step in readiness["steps"]],
         missing=readiness["missing"],
-        model_used=llm.model_name,
-        demo_mode=settings.DEMO_MODE or llm.provider_name == "demo",
+        model_used=model_used,
+        demo_mode=demo_mode,
     )
 
 
@@ -81,7 +87,7 @@ async def start_production_pack(
         current_step=1,
         total_steps=3,
         progress_percentage=5,
-        message="Step 1/3 - Validating saved production data",
+        message="Step 1/3 - Validating saved production data and arithmetic",
     )
     db.add(job)
     await db.commit()

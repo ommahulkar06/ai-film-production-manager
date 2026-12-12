@@ -231,6 +231,7 @@ class BreakdownResponse(BaseModel):
     model_used: str
     provider: str
     demo_mode: bool
+    used_fallback: bool = False
     scenes: List[SceneResponse] = Field(default_factory=list)
 
 
@@ -329,6 +330,7 @@ class PackStepStatus(BaseModel):
     label: str
     complete: bool
     detail: str
+    action_tab: Optional[str] = None
 
 
 class PackReadinessResponse(BaseModel):

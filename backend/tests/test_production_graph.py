@@ -68,6 +68,11 @@ def test_production_pack_is_orchestrated_by_langgraph(client):
     assert result["budget_total"] > 0
     assert result["status"] == "ready"
     assert result["readiness_steps"], "readiness details missing"
+    assert result["package_persisted"] is True
+    package = result["package"]
+    assert package["screenplay"].strip()
+    assert len(package["scenes"]) == result["scenes_count"]
+    assert package["budget"]["total_budget"] == result["budget_total"]
 
     dashboard = client.get(f"/api/projects/{pid}/dashboard")
     assert dashboard.status_code == 200

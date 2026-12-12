@@ -33,6 +33,17 @@ class LLMTextResult:
 
 
 @dataclass
+class LLMStructuredResult:
+    """Structured payload plus honest provenance for a single LLM call."""
+
+    data: Dict[str, Any]
+    model: str
+    provider: str
+    used_fallback: bool = False
+    metadata: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
 class LLMStreamChunk:
     """A streaming delta. The final chunk sets ``done`` and may carry usage."""
 
@@ -87,6 +98,21 @@ class LLMProvider(ABC):
         """Return text with provenance. Providers should override for richer metadata."""
         text = await self.generate_text(prompt, system_prompt, max_tokens, temperature)
         return LLMTextResult(text=text, model=self.model_name, provider=self.provider_name)
+
+    async def generate_structured_result(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        schema_name: Optional[str] = None,
+        schema: Optional[Any] = None,
+    ) -> LLMStructuredResult:
+        """Return structured data with provenance. Providers should override."""
+        data = await self.generate_structured(prompt, system_prompt, schema_name, schema)
+        return LLMStructuredResult(
+            data=data,
+            model=self.model_name,
+            provider=self.provider_name,
+        )
 
     async def stream_text(
         self,

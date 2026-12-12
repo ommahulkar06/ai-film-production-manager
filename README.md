@@ -88,7 +88,8 @@ placeholders only.
 | Variable | Purpose |
 | --- | --- |
 | `LLM_PROVIDER` | `gemini` (default), `openai`, `finetuned`, or `demo` |
-| `LLM_MODEL` | Gemini model name, e.g. `gemini-2.5-flash` |
+| `LLM_MODEL` | Primary Gemini model (default `gemini-3.8-flash`) |
+| `LLM_FALLBACK_MODEL` | Optional secondary model used only when the primary id is invalid/unavailable (default `gemini-3.5-flash-lite`) |
 | `GEMINI_API_KEY` / `LLM_API_KEY` | Gemini credential (either name works) |
 | `DEMO_MODE` | Force deterministic demo providers when `true` |
 | `DATABASE_URL` | SQLAlchemy async URL (SQLite by default) |
@@ -101,9 +102,23 @@ placeholders only.
 databases, archives, and PDFs. Rotate any key that has ever been shared or exposed.
 Keys are only ever read server-side; the browser never receives them.
 
-If `DEMO_MODE=true`, the provider key is missing, or the LangChain provider cannot be
-constructed, the factory falls back to `DemoLLMProvider`. Responses expose
-`model_used`, `provider`, and `demo_mode` so the UI can show the truth.
+Only an explicit `DEMO_MODE=true` returns deterministic demo output. In live mode a
+missing key, invalid model, auth failure, or quota error is surfaced instead of being
+silently replaced with sample content. A configured fallback model is tried only when
+the primary model id is rejected as invalid/unavailable; auth, quota, and timeout errors
+are never retried against another model. Responses expose `model_used`, `provider`,
+`used_fallback`, and `demo_mode` so the UI can show the truth.
+
+To verify Gemini connectivity with exactly one live request (never run by the test suite
+unless opted in):
+
+```bash
+cd backend
+python scripts/test_gemini_connection.py --live
+```
+
+The diagnostic prints the configured provider/models, key presence, status, and a
+sanitized error. It never prints the key.
 
 ---
 

@@ -3,7 +3,7 @@ import logging
 from typing import Dict, Any, Optional
 from pydantic import ValidationError
 from app.schemas import StructuredScriptAnalysis
-from app.services.ai.errors import LLMError
+from app.services.ai.errors import LLMError, safe_http_status
 from app.services.ai.factory import get_llm_provider
 from app.services.script_preprocessor import ScriptPreprocessor
 
@@ -21,8 +21,26 @@ class BreakdownError(Exception):
 class LLMAnalyzer:
     def __init__(self):
         self.llm = get_llm_provider()
+        self.last_model_used = self.llm.model_name
+        self.last_provider = self.llm.provider_name
+        self.last_used_fallback = False
+
+    @staticmethod
+    def _require_scenes(analysis: StructuredScriptAnalysis) -> StructuredScriptAnalysis:
+        if not analysis.scenes:
+            raise BreakdownError(
+                "The model returned no scenes. No scenes were saved; any previous "
+                "breakdown was left untouched.",
+                status_code=502,
+            )
+        return analysis
 
     async def analyze_script(self, raw_script: str, project_title: str = "Untitled Project") -> StructuredScriptAnalysis:
+        if not (raw_script or "").strip():
+            raise BreakdownError(
+                "Add a screenplay before running the screen breakdown.", status_code=400
+            )
+
         # Preprocessing pass
         preprocessed = ScriptPreprocessor.process(raw_script)
         detected_lang = preprocessed["detected_language"]
@@ -105,24 +123,38 @@ Generate JSON with the following exact keys:
         # Demo mode is explicit and deterministic: derive the breakdown from the
         # submitted script itself so no unrelated sample project data leaks in.
         if self.llm.provider_name == "demo":
-            return self._build_deterministic_fallback(preprocessed, project_title)
+            self.last_model_used = self.llm.model_name
+            self.last_provider = self.llm.provider_name
+            self.last_used_fallback = False
+            analysis = self._build_deterministic_fallback(preprocessed, project_title)
+            return self._require_scenes(analysis)
 
         try:
-            raw_data = await self.llm.generate_structured(
+            result = await self.llm.generate_structured_result(
                 prompt,
                 system_prompt=system_prompt,
                 schema_name="StructuredScriptAnalysis",
                 schema=StructuredScriptAnalysis,
             )
+            raw_data = result.data
+            self.last_model_used = result.model
+            self.last_provider = result.provider
+            self.last_used_fallback = result.used_fallback
         except LLMError as err:
             logger.error("Structured analysis call failed (%s): %s", err.category, err)
+            detail = (err.provider_detail or str(err) or err.category).strip()[:300]
             raise BreakdownError(
-                f"Screen breakdown failed ({err.category}). No scenes were invented."
+                f"Screen breakdown failed ({err.category}): {detail} "
+                "No scenes were invented or saved.",
+                status_code=safe_http_status(err),
             ) from err
 
         # Step 1: Validate against Pydantic schema
         try:
-            return StructuredScriptAnalysis.model_validate(raw_data)
+            analysis = StructuredScriptAnalysis.model_validate(raw_data)
+            return self._require_scenes(analysis)
+        except BreakdownError:
+            raise
         except ValidationError as err:
             logger.warning("Initial schema validation failed: %s. Attempting repair.", err)
 
@@ -130,12 +162,16 @@ Generate JSON with the following exact keys:
         # surfaced to the caller instead of being replaced with fabricated scenes.
         repaired = self._repair_payload(raw_data, preprocessed, project_title)
         try:
-            return StructuredScriptAnalysis.model_validate(repaired)
+            analysis = StructuredScriptAnalysis.model_validate(repaired)
+            return self._require_scenes(analysis)
+        except BreakdownError:
+            raise
         except ValidationError as second_err:
             logger.error("Schema repair failed: %s", second_err)
             raise BreakdownError(
                 "The model returned a breakdown that did not match the required schema. "
-                "No scenes were saved."
+                "No scenes were saved.",
+                status_code=502,
             ) from second_err
 
     def _repair_payload(self, data: Any, preprocessed: Dict[str, Any], project_title: str) -> Dict[str, Any]:
